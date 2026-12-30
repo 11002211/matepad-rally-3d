@@ -121,8 +121,8 @@ export class Track {
     this.puddles = new Puddles(this.route)
     this.group = buildRibbon(this.route,maps,this.puddles)
     addFurniture(this.route,this.group)
-    environmentProps(this.route,this.group,density)
     this.landmarks = trackLandmarks(this.route,this.group)
+    environmentProps(this.route,this.group,density)
     if (this.puddles.pools.length) this.group.add(this.puddles.mesh)
   }
 

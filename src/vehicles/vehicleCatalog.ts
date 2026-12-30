@@ -1,3 +1,4 @@
+import { rearMudflaps } from './vehicleDetail'
 import { Box3, Group, Matrix4, type Material, Mesh, Object3D, Vector3 } from 'three'
 import { models } from '../config/assets'
 import { vehicles, type VehicleId } from '../config/economy'
@@ -80,6 +81,7 @@ function normalize(parts: Part[], heading: number, id: VehicleId) {
     }
   }
   for (const part of parts) if (!part.wheel) body.add(part.mesh)
+  rearMudflaps(root)
   return root
 }
 
