@@ -84,9 +84,9 @@ class Panel {
     p.needsUpdate = n.needsUpdate = true
   }
 
-  dent(cx: number, cz: number, nx: number, nz: number, severity: number) {
+  dent(cx: number, cz: number, nx: number, nz: number, depth: number, maxDent: number) {
     const p = this.geometry.attributes.position!
-    const radius = .75 + .67*severity
+    const radius = .75 + .67*depth/maxDent
     let dirty = false
     for (let i = 0; i < p.count; i++) {
       const k = 3*i
@@ -98,13 +98,13 @@ class Panel {
       const r = Math.sqrt(dx*dx+dy*dy+dz*dz)/radius
       if (r >= 1) continue
       const weight = (1-r)*(1-r)*(1+2*r)
-      const crush = severity*.35*weight
+      const crush = depth*weight
       const fold = Math.sin(12*(dx*nz-dz*nx)+dy*6)
       const u = p.getX(i)-x+nx*crush
       const v = p.getY(i)-y+crush*(.16*fold+.21*dy)
       const w = p.getZ(i)-z+nz*crush
       // Bound accumulated crush against the original panel, including repeat contacts.
-      const cap = Math.min(1,.42/Math.sqrt(u*u+v*v+w*w+1e-12))
+      const cap = Math.min(1,maxDent/Math.sqrt(u*u+v*v+w*w+1e-12))
       p.setXYZ(i,x+u*cap,y+v*cap,z+w*cap)
       dirty = true
     }
@@ -125,6 +125,18 @@ class Panel {
   }
 }
 
+// Effective crush stiffness in N/m and maximum permanent displacement in m.
+// E = k*x²/2. Only the irreversible normal component is available for crush.
+const zones = {
+  front: { stiffness:4.1e6, maxDent:.40 },
+  rear:  { stiffness:4.8e6, maxDent:.36 },
+  left:  { stiffness:7.2e6, maxDent:.28 },
+  right: { stiffness:7.2e6, maxDent:.28 },
+}
+function crush(energy:number, stiffness:number, maxDent:number) {
+  return Math.min(maxDent,Math.sqrt(2*Math.max(0,energy)/stiffness))
+}
+
 export class Damage {
   front = 0
   rear = 0
@@ -142,26 +154,25 @@ export class Damage {
     })
   }
 
-  severity(speed: number) {
-    if (speed < .7) return 0
-    if (speed <= 4) return .02+.04*(speed-.7)/3.3
-    if (speed <= 12) return .06+.14*(speed-4)/8
-    return Math.min(.45,.2+.0125*(speed-12))
-  }
-
-  hit(car: Body, hit: Impact, sign = 1, share = 1, severity = this.severity(hit.closing)*share) {
-    if (this.mode === 'off' || severity <= 0) return
+  hit(car: Body, hit: Impact, sign=1, share=1, previousEnergy=0) {
+    if (this.mode==='off' || hit.closing<.7) return
     const c = Math.cos(car.yaw), s = Math.sin(car.yaw)
     const x = (hit.x-car.x)*c-(hit.z-car.z)*s
     const z = (hit.x-car.x)*s+(hit.z-car.z)*c
     const nx = sign*(hit.nx*c-hit.nz*s), nz = sign*(hit.nx*s+hit.nz*c)
     const zone = Math.abs(nz) > Math.abs(nx) ? (z > 0 ? 'front' : 'rear') : (x > 0 ? 'left' : 'right')
+    const {stiffness,maxDent}=zones[zone]
+    // Continuous scrapes contribute only growth beyond the peak of this contact.
+    const depth=crush(hit.energy*share,stiffness,maxDent)-crush(previousEnergy*share,stiffness,maxDent)
+    if (depth<=0) return
+    const severity=.45*depth/maxDent
     this[zone] = Math.min(1,this[zone]+severity)
-    for (let i = 0; i < this.panels.length; i++) this.panels[i]!.dent(x,z,nx,nz,severity*2)
+    for (let i = 0; i < this.panels.length; i++) this.panels[i]!.dent(x,z,nx,nz,depth,maxDent)
     if (this.mode === 'realistic') {
-      const severe = Math.max(0, Math.max(this.front,this.rear,this.left,this.right)-.3)
-      this.pull = Math.max(-.065,Math.min(.065,this.pull+severe*(x >= 0 ? severity*.12 : -severity*.12)))
-      this.power = 1-.62*severe
+      const eccentricity=Math.max(-1,Math.min(1,x/car.radius))
+      const axle=zone==='front' ? 1 : zone==='rear' ? .2 : .7
+      this.pull= Math.max(-.045,Math.min(.045,this.pull+eccentricity*axle*severity*.047))
+      this.power= Math.max(.46,1-.53*Math.max(0,this.front-.12)-.09*this.rear)
     }
   }
 
