@@ -1,0 +1,13 @@
+{
+  "name": "MatePad Rally 3D",
+  "short_name": "Rally 3D",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "theme_color": "#0b0d10",
+  "background_color": "#0b0d10",
+  "icons": [
+    { "src": "./rally.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any" }
+  ]
+}
