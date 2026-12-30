@@ -1,3 +1,4 @@
+import { profiles } from '../physics/vehicleSpecs'
 import { models } from './assets'
 
 // Body names match the source GLB before GLTFLoader sanitizes node names.
@@ -27,10 +28,7 @@ export const roamBonuses = {
   style: { driftPerSecond: 5, jumpLanding: 30, maxPerCombo: 150 },
 } as const
 
-// Relative tuning indices: power, cornering stiffness, loose-ground drive, steering response.
-export const ratings: Record<VehicleId,readonly [number,number,number,number]> = {
-  compact:[61,72,65,84], hatchback:[65,75,67,89], sedan:[73,79,58,76],
-  wagon:[71,77,74,73], minivan:[68,76,81,66], coupe:[85,88,53,90],
-  pickup:[83,68,95,67], suv:[84,78,91,74], offroad:[88,80,100,78],
-  sport:[97,96,56,94], asti:[95,94,94,98],
-}
+// Keep the garage and the numerical solver on one set of tuning indices.
+export const ratings = Object.fromEntries(
+  (Object.keys(vehicles) as VehicleId[]).map(id => [id,profiles[id].ratings])
+) as Record<VehicleId,readonly [number,number,number,number]>

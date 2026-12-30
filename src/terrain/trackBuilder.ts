@@ -1,3 +1,4 @@
+import { railHalfWidth, type BoundaryPoint } from '../physics/collision'
 import { environmentProps } from '../graphics/environmentProps'
 import {
   BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh,
@@ -63,7 +64,7 @@ function addFurniture(route: Route, group: Group) {
       place(posts,k,0x393e40)
       dummy.position.set(x+dx/2,y+.55+dy/2,z+dz/2)
       dummy.rotation.x = -Math.atan2(dy,Math.hypot(dx,dz))
-      dummy.scale.set(.13,.41,Math.hypot(dx,dy,dz)+.035)
+      dummy.scale.set(railHalfWidth*2,.41,Math.hypot(dx,dy,dz)+.035)
       place(rails,k,0x929ca1)
       if (i%6 === 0) {
         dummy.position.set(r.x+r.tz*6.25*side,r.y+.39,r.z-r.tx*6.25*side)
@@ -90,6 +91,7 @@ function addFurniture(route: Route, group: Group) {
 }
 
 export class Track {
+  private readonly boundary = new Sample()
   readonly route: Route
   readonly puddles: Puddles
   readonly group: Group
@@ -100,6 +102,13 @@ export class Track {
     environmentProps(this.route,this.group,density)
     this.puddles = new Puddles(this.route)
     if (this.puddles.pools.length) this.group.add(this.puddles.mesh)
+  }
+
+  sampleBarrier(x:number,z:number,out:BoundaryPoint) {
+    this.route.sample(x,z,this.boundary)
+    out.barrier=this.boundary.barrier
+    out.bx=this.boundary.bx
+    out.bz=this.boundary.bz
   }
 
   sample(x: number,z: number,out: Sample) {
