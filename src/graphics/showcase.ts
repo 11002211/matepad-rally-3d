@@ -1,27 +1,11 @@
 import {
   CanvasTexture, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial,
-  MeshPhysicalMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry,
-  RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace,
+  MeshStandardMaterial, PerspectiveCamera, PlaneGeometry,
+  RepeatWrapping, Scene, Group,
 } from 'three'
 import { skies, surfaces } from '../config/assets'
 import type { AssetLoader } from '../engine/assetLoader'
 import type { Settings } from '../config/settings'
-
-// A lacquer finish with two offset racing stripes makes the highlight easy to inspect.
-function paint() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 8
-  canvas.height = 1024
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#fb450b'
-  ctx.fillRect(0, 0, 8, 1024)
-  ctx.fillStyle = '#fff6e4'
-  ctx.fillRect(0, 362, 8, 12)
-  ctx.fillRect(0, 387, 8, 67)
-  const map = new CanvasTexture(canvas)
-  map.colorSpace = SRGBColorSpace
-  return map
-}
 
 function contactShadow() {
   const canvas = document.createElement('canvas')
@@ -33,7 +17,7 @@ function contactShadow() {
   gradient.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, 128, 128)
-  const shadow = new Mesh(new PlaneGeometry(3, 3), new MeshBasicMaterial({
+  const shadow = new Mesh(new PlaneGeometry(4, 6), new MeshBasicMaterial({
     map: new CanvasTexture(canvas), transparent: true, depthWrite: false,
   }))
   shadow.rotation.x = -Math.PI / 2
@@ -46,8 +30,8 @@ export async function createShowcase(
 ) {
   const scene = new Scene()
   const camera = new PerspectiveCamera(36, 1, 0.1, 100)
-  camera.position.set(0, 1.43, 5.55)
-  camera.lookAt(0, 1, 0)
+  camera.position.set(0, 2.12, 7.65)
+  camera.lookAt(0, .78, 0)
 
   const { sky, ibl } = await loader.loadEnvironment(skies.sunset)
   scene.background = sky
@@ -69,13 +53,9 @@ export async function createShowcase(
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
 
-  const sphere = new Mesh(new SphereGeometry(1, 96, 64), new MeshPhysicalMaterial({
-    map: paint(), metalness: 0.76, roughness: 0.17,
-    clearcoat: 1, clearcoatRoughness: 0.08,
-  }))
-  sphere.position.y = 1
-  sphere.rotation.z = 1.25
-  sphere.castShadow = true
+  const stand = new Group()
+  stand.rotation.y = -.93
+  stand.add(contactShadow())
 
   const sun = new DirectionalLight(0xffdbac, 2.4)
   sun.position.set(-4, 4, -3)
@@ -89,15 +69,20 @@ export async function createShowcase(
   sun.shadow.normalBias = 0.015
   sun.shadow.autoUpdate = false
   sun.shadow.needsUpdate = true
-  scene.add(ground, contactShadow(), sphere, sun, new HemisphereLight(0xfff6ed, 0x474756, 0.5))
+  scene.add(ground, stand, sun, new HemisphereLight(0xfff6ed, 0x474756, 0.5))
   progress(90)
 
   function layout(width: number, height: number) {
-    // Shift the frustum to keep the sphere circular beside the track controls.
+    // Place the selected vehicle in the right half of the hero.
     const narrow = width / height < 1.4
-    camera.fov = narrow ? 50 : 36
-    camera.setViewOffset(width, height, width * (narrow ? -0.25 : -0.21), -height * 0.04, width, height)
+    camera.fov = Math.max(36, 2 * Math.atan(0.71 * height / width) * 180 / Math.PI)
+    camera.setViewOffset(width, height, width * (narrow ? -0.25 : -0.22), height * 0.035, width, height)
   }
 
-  return { scene, camera, layout }
+  function display(vehicle: Group) {
+    if (stand.children[1]) stand.remove(stand.children[1])
+    stand.add(vehicle)
+    sun.shadow.needsUpdate = true
+  }
+  return { scene, camera, layout, display }
 }

@@ -4,7 +4,7 @@ export const modes = { race: 'Race', freeRoam: 'Free Roam' } as const
 export type Mode = keyof typeof modes
 export const defaultRace = { laps: 3, totalVehicles: 6 } as const
 
-type Surface = 'Gravel' | 'Asphalt' | 'Dirt' | 'Mud' | 'Snow' | 'Ice'
+type Surface = 'Gravel' | 'Asphalt' | 'Grass' | 'Concrete' | 'Mud' | 'Snow' | 'Ice'
 export type Weather = 'clear' | 'sunset' | 'rain' | 'snow'
 
 interface Track {
@@ -24,13 +24,13 @@ export const tracks = {
   mixedRally: {
     label: 'Mixed Rally', price: 0, lengthKm: 6.4, elevation: 'Rolling hills',
     weather: 'clear', hdri: skies.meadow, accent: '#ff5626',
-    mix: { Gravel: 50, Asphalt: 30, Dirt: 20 },
+    mix: { Gravel: 44, Asphalt: 22, Snow: 12, Mud: 10, Grass: 6, Concrete: 6 },
     route: 'M12 38 Q4 32 18 24 L35 14 Q41 11 47 16 L56 23 Q59 25 64 21 L80 8 Q87 3 91 12 L95 29 Q96 37 83 37 L65 38 Q58 38 53 45 L48 53 Q44 59 36 54 Z',
   },
   sunsetAsphaltMeadow: {
     label: 'Sunset Asphalt Meadow', price: 2500, lengthKm: 8.2, elevation: 'Gentle slopes',
     weather: 'sunset', hdri: skies.sunset, accent: '#ffb152',
-    mix: { Asphalt: 90, Dirt: 10 },
+    mix: { Asphalt: 90, Gravel: 10 },
     route: 'M11 42 Q2 35 15 27 L48 7 Q58 2 63 11 L69 21 Q72 26 82 24 Q98 21 95 34 Q92 43 78 46 L49 55 Q40 58 37 48 Q35 39 26 43 Q16 47 11 42 Z',
   },
   rainyMudForest: {

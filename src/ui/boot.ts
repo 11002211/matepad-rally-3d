@@ -1,6 +1,7 @@
+import { vehicles, type VehicleId } from '../config/economy'
 import { defaultRace, modes, randomTrack, trackIds, tracks, type Mode, type TrackId } from '../config/modes'
 import {
-  canOpenPanel, getEffectiveCredits, isTrackUnlocked, saveSettings,
+  canOpenPanel, getEffectiveCredits, isTrackUnlocked, isVehicleUnlocked, saveSettings,
   type Career, type Profile, type Settings,
 } from '../config/settings'
 import type { Telemetry } from '../engine/loop'
@@ -10,6 +11,9 @@ import './boot.css'
 
 function trackCard(id: TrackId) {
   const track = tracks[id]
+  const badges = Object.keys(track.mix)
+  const visible = badges.slice(0,3)
+  if (badges.length > 3) visible.push('+' + (badges.length-3))
   const art = encodeURIComponent(landscape(id))
   return `<button class="card" data-track="${id}" style="--accent:${track.accent}">
     <img class="landscape" src="data:image/svg+xml;charset=utf-8,${art}" alt="">
@@ -19,11 +23,21 @@ function trackCard(id: TrackId) {
     </svg>
     <span class="access"></span>
     <strong>${track.label}</strong>
-    <span class="badges">${Object.keys(track.mix).map(s => `<span>${s}</span>`).join('')}</span>
+    <span class="badges">${visible.map(s => `<span>${s}</span>`).join('')}</span>
   </button>`
 }
 
-export function mountBoot(root: HTMLElement, settings: Settings, career: Career) {
+export interface Selection {
+  id: TrackId
+  mode: Mode
+  vehicle: VehicleId
+}
+
+export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
+  preview: (vehicle: VehicleId) => void, start: (selection: Selection) => void) {
+  let vehicle = career.selectedVehicleId
+  const garage = Object.keys(vehicles) as VehicleId[]
+  const unlocked = (id: VehicleId) => isVehicleUnlocked(settings,career,id)
   let selected: TrackId = 'mixedRally'
   let mode: Mode = 'race'
   const available = (id: TrackId) => isTrackUnlocked(settings, career, id)
@@ -47,6 +61,14 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career)
         <button data-mode="freeRoam">${icon('freeRoam')}${modes.freeRoam}</button>
       </div>
     </section>
+    <div class="launch">
+      <div class="picker">
+        <button id="prev" aria-label="Previous vehicle">‹</button>
+        <span id="vehicle"></span>
+        <button id="next" aria-label="Next vehicle">›</button>
+      </div>
+      <button id="start" disabled>Start <span>»</span></button>
+    </div>
     <div class="loading" role="status"><progress max="100"></progress><span></span></div>
     <section class="tracks" aria-label="Tracks">
       <div class="row"><h2>Track selection</h2>
@@ -92,7 +114,7 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career)
       <span>${icon('route')}${track.lengthKm} km</span>
       <span>${icon('hill')}${track.elevation}</span>
       ${mode === 'race' ? `<span>${icon('race')}${defaultRace.laps} laps</span>
-      <span>${icon('car')}${defaultRace.totalVehicles} cars</span>` : ''}`
+      <span> ${icon('car')}Solo</span>` : ''}`
     for (const button of modeButtons) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode))
     }
@@ -100,12 +122,27 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career)
       const key = card.dataset.track as TrackId
       const locked = !available(key)
       card.setAttribute('aria-pressed', String(key === id))
-      card.setAttribute('aria-label', tracks[key].label + (locked ? ', locked' : ''))
+      card.setAttribute('aria-label', tracks[key].label + (locked ? ', locked' : '') + ', ' + Object.keys(tracks[key].mix).join(', '))
       card.querySelector('.access')!.innerHTML = locked ? icon('lock') : key === id ? icon('check') : ''
     }
   }
 
+  const startButton = root.querySelector<HTMLButtonElement>('#start')!
+  function choose(direction: number) {
+    if (!unlocked(vehicle)) vehicle = career.selectedVehicleId
+    const options = garage.filter(unlocked)
+    vehicle = options[(options.indexOf(vehicle)+direction+options.length)%options.length]!
+    el('#vehicle').textContent = vehicle === 'asti' ? "Asti Stradale ’89" : vehicle
+    el('#prev').hidden = el('#next').hidden = options.length === 1
+    preview(vehicle)
+  }
+  el('#prev').onclick = () => choose(-1)
+  el('#next').onclick = () => choose(1)
+  startButton.onclick = () => {
+    if (unlocked(vehicle) && available(selected)) start({ id: selected, mode, vehicle })
+  }
   function refresh() {
+    choose(0)
     const credits = getEffectiveCredits(settings, career)
     el('#credits').textContent = credits.toLocaleString('en-US')
     test.hidden = !settings.testMode
@@ -134,16 +171,26 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career)
       <label>Test Mode<input type="checkbox" role="switch" ${settings.testMode ? 'checked' : ''}></label>
       <p>Try all vehicles, tracks, weather and modes with unlimited credits.
       Your saved career stays separate.</p>
+      <label>Damage<select aria-label="Damage">
+        <option value="off">Off</option><option value="visual">Visual</option>
+        <option value="realistic">Realistic</option>
+      </select></label>
       <details id="debug"><summary>${icon('gauge')} Debug</summary><output></output></details>
       <details id="features"><summary>Features</summary>
         <p>WebGL2 · ACES Filmic · Belfast Sunset HDRI · Clearcoat PBR</p>
-        <p>Scene preview only. Driving arrives in a later phase.</p>
+        <p>Use the arrows below the car to test vehicles. Hold brake to reverse.</p>
       </details>`
     function updatePanels() {
       el('#debug').hidden = !canOpenPanel(settings, 'debug')
       el('#features').hidden = !canOpenPanel(settings, 'features')
     }
     updatePanels()
+    const damage = panel.querySelector('select')!
+    damage.value = settings.physics.damage
+    damage.onchange = () => {
+      settings.physics.damage = damage.value as Settings['physics']['damage']
+      persist()
+    }
     const input = panel.querySelector('input')!
     input.onchange = () => {
       settings.testMode = input.checked
@@ -181,9 +228,10 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career)
 
   const loading = el('.loading')
   function progress(percent: number) {
+    startButton.disabled = percent !== 100
+    loading.classList.toggle('ready',percent === 100)
     root.querySelector('progress')!.value = percent
     el('.loading span').textContent = percent === 100 ? 'WebGL2 ready' : `Loading scene · ${percent}%`
-    if (percent === 100) loading.classList.add('ready')
   }
   function telemetry(stats: Telemetry, dpr: number) {
     if (!dialog.open || !settings.testMode) return
@@ -191,10 +239,10 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career)
   }
   function error(message: string) {
     loading.classList.remove('ready')
-    loading.textContent = message
+    el('.loading span').textContent = message
   }
 
   refresh()
   progress(5)
-  return { progress, telemetry, error }
+  return { progress, telemetry, error, refresh }
 }
