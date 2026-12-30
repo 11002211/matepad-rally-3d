@@ -1,11 +1,13 @@
 import {
   CanvasTexture, DirectionalLight, FogExp2, HemisphereLight, Mesh, MeshBasicMaterial,
-  PlaneGeometry, Vector2, Vector3, type PerspectiveCamera, type Scene, type WebGLRenderer,
+  HalfFloatType, UnsignedByteType, WebGLRenderTarget, PlaneGeometry, Vector2, Vector3,
+  type PerspectiveCamera, type Scene, type WebGLRenderer,
 } from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { postPass } from './postPass'
+import { skyDome } from './skyDome'
 import type { CarPhysics } from '../physics/carPhysics'
 
 const skies = {
@@ -46,9 +48,12 @@ export function contactShadow(car: CarPhysics) {
   return {mesh,map,update}
 }
 
-// Extract only hot highlights, with a quarter-width bright pass.
-class CompactBloom extends UnrealBloomPass {
-  override setSize(w:number,h:number) { super.setSize(w*.5,h*.5) }
+// Three r179 rounds width/2 internally. Round odd inputs down first so
+// even an odd adaptive framebuffer never exceeds half size.
+class HalfBloom extends UnrealBloomPass {
+  override setSize(w:number,h:number) {
+    super.setSize(Math.max(2,w-w%2),Math.max(2,h-h%2))
+  }
 }
 
 export function lightingAndAtmosphere(world: Scene, car: CarPhysics, camera: PerspectiveCamera,
@@ -76,26 +81,29 @@ export function lightingAndAtmosphere(world: Scene, car: CarPhysics, camera: Per
   car.model.traverse(node => { if (node instanceof Mesh) node.castShadow = true })
   world.add(sun,sun.target,new HemisphereLight(p.sky,0x786359,p.bounce),contact.mesh)
 
+  const water = car.track.puddles
+  water.horizon.copy(world.fog.color)
+  water.sunTint.copy(sun.color)
+  world.add(skyDome(water.sunDir,water.sunTint,water.horizon,car.track.route.id==='rainyMudForest'))
+
   const hdr = renderer.extensions.has('EXT_color_buffer_float')
-  const composer = hdr ? new EffectComposer(renderer) : undefined
-  const bloom = hdr ? new CompactBloom(new Vector2(128,128),.19,.38,1.26) : undefined
-  const output = new OutputPass()
-  if (composer && bloom) {
-    composer.addPass(new RenderPass(world,camera))
-    composer.addPass(bloom)
-    composer.addPass(output)
-    composer.setPixelRatio(1)
-  }
+  const target = new WebGLRenderTarget(1,1,{type: hdr ? HalfFloatType : UnsignedByteType})
+  const composer = new EffectComposer(renderer,target)
+  composer.setPixelRatio(1)
+  const bloom = hdr ? new HalfBloom(new Vector2(2,2),.18,.32,1.72) : undefined
+  const output = postPass(car.track.route.id)
+  composer.addPass(new RenderPass(world,camera))
+  if (bloom) composer.addPass(bloom)
+  composer.addPass(output)
   let width = 0, height = 0
   function render() {
     contact.update()
     sun.target.position.copy(car.model.position)
     sun.position.copy(sun.target.position).add(direction)
-    const dpr = renderer.getPixelRatio()
-    if (!composer || dpr < (gfx.profile==='balanced60' ? .9 : .95)) {
-      renderer.render(world,camera)
-      return
-    }
+    water.sunDir.subVectors(sun.position,sun.target.position).normalize()
+    // Correct only floating-point drift from repeated 0.05 DPR steps.
+    const dpr = renderer.getPixelRatio() + Number.EPSILON
+    if (bloom) bloom.enabled = dpr >= (gfx.profile==='balanced60' ? .85 : .95)
     const canvas = renderer.domElement
     if (canvas.width!==width || canvas.height!==height) {
       width = canvas.width
@@ -106,7 +114,7 @@ export function lightingAndAtmosphere(world: Scene, car: CarPhysics, camera: Per
   }
   function dispose() {
     renderer.toneMappingExposure = exposure
-    composer?.dispose()
+    composer.dispose()
     bloom?.dispose()
     output.dispose()
     contact.map.dispose()

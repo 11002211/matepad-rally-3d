@@ -30,3 +30,9 @@ export function finishMaterial(source: Material): Material {
   }
   return material
 }
+
+// Mutable paint is private to a driving instance. Keep all maps shared.
+export function weatherable(source: Material): source is MeshStandardMaterial {
+  return source instanceof MeshStandardMaterial && !source.transparent &&
+    !/glass|optics|window|lamp|light|chrome|wheel|tyre|tire|interior/i.test(source.name)
+}

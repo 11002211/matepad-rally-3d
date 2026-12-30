@@ -1,3 +1,4 @@
+import { headlightPower } from './damageFx'
 import {
   AdditiveBlending, BoxGeometry, ConeGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, type Scene,
@@ -10,7 +11,8 @@ export function vehicleLights(world: Scene, car: CarPhysics) {
   const dim = car.track.route.id==='rainyMudForest' || car.track.route.id==='sunsetAsphaltMeadow'
   const lamp = (color:number) => new MeshStandardMaterial({color,emissive:color})
   const head = lamp(0xfff2cb), brake = lamp(0xff1005), reverse = lamp(0xe1eeff)
-  head.emissiveIntensity = dim ? 5 : 1.4
+  // Bloom tests linear luminance. Red contributes only ~0.21 per unit.
+  const brightness = dim ? 5 : 2.2
   const lens = new BoxGeometry(1,1,1)
   const cone = new ConeGeometry(1.05,6,16,1,true)
   cone.rotateX(-Math.PI/2)
@@ -42,9 +44,12 @@ export function vehicleLights(world: Scene, car: CarPhysics) {
     }
   }
   function update(input:Controls) {
+    const power = headlightPower(car)
+    head.emissiveIntensity = brightness * power
+    haze.opacity = .043 * power
     lights.position.copy(car.model.position)
     lights.quaternion.copy(car.model.quaternion)
-    brake.emissiveIntensity = input.handbrake || (car.gear ? input.brake : input.gas) ? 5 : .26
+    brake.emissiveIntensity = input.handbrake || (car.gear ? input.brake : input.gas) ? 8.6 : .26
     reverse.emissiveIntensity = car.gear===0 ? 4 : 0
     reverse.color.setHex(car.gear===0 ? 0xe1eeff : 0x45484a)
     lights.visible = car.model.visible

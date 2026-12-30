@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Mesh, MeshPhysicalMaterial } from 'three'
+import { BufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3, Color } from 'three'
 import { Sample, type Route } from './route'
 
 interface Pool {
@@ -10,11 +10,15 @@ interface Pool {
 export class Puddles {
   readonly pools: Pool[] = []
   readonly time = { value: 0 }
+  readonly horizon = new Color()
+  readonly sunTint = new Color()
+  readonly sunDir = new Vector3(0,1,0)
   readonly mesh: Mesh
   constructor(route: Route) {
     const rows = route.rows
     const wet = route.id === 'rainyMudForest'
     const points: number[] = [], indices: number[] = []
+    const local: number[] = [], normals: number[] = []
     const sample = new Sample()
     // Search each catchment for a low spot, alternating between wheel lines.
     const n = wet ? 38 : route.id === 'mixedRally' ? 16 : route.id === 'snowyMountain' ? 0 : 5
@@ -40,6 +44,9 @@ export class Puddles {
           const pz = z - u*width*r.tx + v*length*r.tz
           route.sample(px,pz,sample)
           points.push(px,sample.y+.012,pz)
+          // Interpolating the edge distance gives zero alpha along every mesh edge.
+          local.push(u*width,v*length,Math.max(0,1-u*u-v*v),k*.731)
+          normals.push(sample.nx,sample.ny,sample.nz)
           const a = start + j*7+i
           if (i < 6 && j < 24) indices.push(a,a+7,a+1,a+1,a+7,a+8)
         }
@@ -48,23 +55,75 @@ export class Puddles {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position',new Float32BufferAttribute(points,3))
     geometry.setIndex(indices)
-    geometry.computeVertexNormals()
-    const water = new MeshPhysicalMaterial({
-      color: 0x46565a, roughness: .08, ior: 1.33, transparent: true, opacity: .77,
-      clearcoat: .95, clearcoatRoughness: .065, envMapIntensity: 1.55,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3, depthWrite: false,
+    geometry.setAttribute('normal',new Float32BufferAttribute(normals,3))
+    geometry.setAttribute('pool',new Float32BufferAttribute(local,4))
+    const water = new ShaderMaterial({
+      name: 'RainPools',
+      transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3,
+      uniforms: {
+        seconds: this.time,
+        sunDir: { value: this.sunDir },
+        sunTint: { value: this.sunTint },
+        horizon: { value: this.horizon },
+        rain: { value: wet ? 1 : 0 },
+      },
+      vertexShader: `
+        attribute vec4 pool;
+        varying mediump vec4 patchData;
+        varying mediump vec3 up;
+        varying highp vec3 eye;
+        void main() {
+          patchData = pool;
+          up = normal;
+          vec4 world = modelMatrix * vec4(position, 1.0);
+          eye = cameraPosition - world.xyz;
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }`,
+      fragmentShader: `
+        precision mediump float;
+        varying mediump vec4 patchData;
+        varying mediump vec3 up;
+        varying highp vec3 eye;
+        uniform highp float seconds;
+        uniform float rain;
+        uniform vec3 sunDir;
+        uniform vec3 sunTint;
+        uniform vec3 horizon;
+
+        // Each finite wave packet dies before reaching the next cell.
+        vec2 rings(vec2 p, float t) {
+          vec2 cell = floor(p);
+          float seed = fract(dot(cell, vec2(0.387, 0.673)) + patchData.w);
+          vec2 delta = fract(p) - 0.5 + 0.18 * (fract(seed * vec2(7.1, 4.7)) - 0.5);
+          float r = max(length(delta), 0.001);
+          float age = fract(t + seed);
+          float phase = r - age * 0.38;
+          float envelope = (1.0 - smoothstep(0.0, 0.10, abs(phase))) *
+                           smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.63, 1.0, age));
+          return (delta / r) * cos(phase * 96.0) * envelope;
+        }
+
+        void main() {
+          vec2 p = patchData.xy;
+          vec2 drops = rings(p * 1.64, fract(seconds * 1.25))
+                     + rings(p * 2.17 + vec2(2.2, 0.52), fract(seconds * 1.625));
+          vec2 wind = cos(p.yx * vec2(8.4, 12.1) + 6.283185 * fract(seconds * vec2(0.25, 0.375)));
+          vec2 slope = drops * mix(0.006, 0.098, rain) + wind * 0.014;
+          vec3 n = normalize(up + vec3(slope.x, 0.0, slope.y));
+          vec3 v = eye * inversesqrt(max(dot(eye, eye), 0.0001));
+          vec3 reflected = reflect(-v, n);
+          float grazing = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+          float fresnel = 0.02 + 0.98 * pow(max(grazing, 0.0001), 5.0);
+          float shine = pow(clamp(dot(reflected, sunDir), 0.0001, 1.0), 96.0);
+          vec3 sky = horizon * (0.85 + 0.32 * max(reflected.y, 0.0));
+          vec3 ground = mix(vec3(0.056, 0.069, 0.075), vec3(0.041, 0.038, 0.032), rain);
+          vec3 color = mix(ground, sky, fresnel) + sunTint * shine * mix(2.4, 0.42, rain);
+          float feather = smoothstep(0.0, 0.26, patchData.z);
+          float distanceFade = 1.0 - smoothstep(55.0, 145.0, length(eye));
+          gl_FragColor = vec4(color, feather * distanceFade * (0.54 + fresnel * 0.4));
+        }`,
     })
-    water.onBeforeCompile = shader => {
-      shader.uniforms.clockSeconds = this.time
-      shader.vertexShader = 'varying vec2 poolXZ;\n' + shader.vertexShader.replace(
-        '#include <begin_vertex>', '#include <begin_vertex>\npoolXZ=position.xz;')
-      shader.fragmentShader = 'varying vec2 poolXZ; uniform float clockSeconds;\n' +
-        shader.fragmentShader.replace('#include <normal_fragment_maps>', `
-          vec2 wave = cos(poolXZ * vec2(12.,18.) + clockSeconds*vec2(2.1,-3.2));
-          normal = normalize(normal + mat3(viewMatrix)*vec3(wave.x,0.,wave.y)*0.035);
-          nonPerturbedNormal = normal;
-        `)
-    }
     this.mesh = new Mesh(geometry,water)
     this.mesh.renderOrder = 1
   }

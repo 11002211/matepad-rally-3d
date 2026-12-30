@@ -1,10 +1,12 @@
+import { ambientAudio } from './ambientAudio'
+import type { TrackId } from '../config/modes'
 import type { Settings } from '../config/settings'
 import type { CarPhysics } from '../physics/carPhysics'
 import { engineSynth } from './engineSynth'
 import { surfaceAudio } from './surfaceAudio'
 
 // Called synchronously by Start / Race Again while transient user activation is valid.
-export function audioEngine(settings:Settings) {
+export function audioEngine(settings:Settings, track:TrackId) {
   if (!window.AudioContext) return
   const ctx=new AudioContext()
   const master=ctx.createGain(), limiter=ctx.createDynamicsCompressor()
@@ -17,7 +19,10 @@ export function audioEngine(settings:Settings) {
   }
   const engine=bus(), fx=bus(), ambient=bus()
   const tones=bus()
-  const motor=engineSynth(ctx,engine), surfaces=surfaceAudio(ctx,fx,ambient)
+  const motor = engineSynth(ctx,engine)
+  // Leave the old ambient send unconnected so wind and rain are not doubled.
+  const surfaces = surfaceAudio(ctx,fx,ctx.createGain())
+  const weather = ambientAudio(ctx,ambient,track)
   const signal=ctx.createOscillator(), pulse=ctx.createGain()
   pulse.gain.value=0
   signal.connect(pulse).connect(tones)
@@ -51,12 +56,18 @@ export function audioEngine(settings:Settings) {
     tones.gain.value=a.sfx
     fx.gain.value=finished?0:a.sfx
     ambient.gain.value=finished?0:a.ambient
-    const shift=motor(car,gas,dt)
+    weather.update(car.speed,dt)
+    const shift=motor.update(car,gas,dt)
     surfaces(car,dt,shift,impact)
   }
   function pause(value:boolean) { paused=value; sync() }
   function dispose() {
+    if (done) return
     done=true
+    motor.dispose()
+    weather.dispose()
+    signal.stop()
+    signal.disconnect()
     window.removeEventListener('pointerdown',resume)
     window.removeEventListener('keydown',resume)
     document.removeEventListener('visibilitychange',sync)
