@@ -234,3 +234,42 @@ input:checked::before { transform: translateX(24px) }
   .card { padding: 2vw }
   .card strong { font-size: 2.95vw }
 }
+.launch {
+  position: absolute;
+  bottom: calc(var(--rack) + 3vh);
+  left: 72%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: .8em;
+  align-items: stretch;
+}
+.picker, #start {
+  background: #13161de8;
+  border: var(--line);
+  border-radius: .62em;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-transform: uppercase;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.picker { min-width: 12em }
+.picker button { font-size: 1.6em; width: max(44px,2em); color: var(--orange) }
+#vehicle { flex: 1; padding: 0 .8em; font-size: .92em; text-align: center; letter-spacing: .055em }
+#start { background: #f54817; padding: 0 1.7em; min-height: 3.4em; letter-spacing: .04em }
+#start span { font-size: 1.65em; line-height: 1 }
+#start:disabled { opacity: .45 }
+#panel select { font: inherit; border: var(--line); border-radius: .5em; background: #282d33; padding: .6em }
+.loading { bottom: calc(var(--rack) + 4vh + 4.8em); z-index: 1; max-width: 45vw }
+@media (orientation: portrait) {
+  .launch { left: 75%; flex-direction: column; gap: .4em; bottom: calc(var(--rack) + 1vh) }
+  .picker { min-height: 36px; min-width: 10em }
+  .picker button { min-height: 32px; width: 32px }
+  #vehicle { white-space: normal; padding: 0 .4em }
+  .modes { flex-direction: column; align-items: flex-start; gap: .4em }
+}
+@media (max-height: 490px) {
+  .launch { bottom: calc(var(--rack) + 1vh) }
+  .picker button, #start { min-height: 36px }
+}

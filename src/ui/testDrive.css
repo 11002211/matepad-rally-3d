@@ -1,0 +1,64 @@
+#scene.driving { height: 100%; inset: 0 }
+#drive {
+  position: fixed;
+  inset: max(2.6vh,env(safe-area-inset-top)) max(3vw,env(safe-area-inset-right))
+    max(4vh,env(safe-area-inset-bottom)) max(3vw,env(safe-area-inset-left));
+  --control: clamp(58px,min(11vw,16vh),148px);
+  pointer-events: none;
+  text-shadow: 0 1px 5px #10101288;
+}
+#drive button, .instruments, .stage-name {
+  background: #10151ed6;
+  border: 1px solid #ffffff50;
+  border-radius: .78em;
+  box-shadow: 0 4px 16px #080a1020;
+  padding: .75em 1em;
+  color: #fff;
+}
+#drive button { pointer-events: auto }
+.drive-bar, .steering, .pedals { display: flex; gap: 1vw }
+.stage-name { margin-right: auto; display: flex; align-items: center; gap: 1em; font-weight: 700 }
+#lap { color: #ff9164; font-variant-numeric: tabular-nums }
+.instruments {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  min-width: 15em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+#speed { font-size: 2.6em; font-style: italic; margin-right: .13em }
+#gear { margin-left: .7em; font-size: 1.5em; color: #ff7647 }
+.instruments div { text-transform: uppercase; letter-spacing: .05em; font-size: .78em; color: #d8dde6 }
+.steering,.pedals { position: absolute; bottom: 0 }
+.pedals { right: 0 }
+#drive [data-control] {
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  font-size: 1.13em;
+  text-transform: uppercase;
+  border-radius: 25%;
+  background: #0c111bbc;
+  border: 2px solid #ffffff80;
+}
+#drive .steering button { font-size: 2.35em }
+#drive [data-control=handbrake] {
+  position: absolute;
+  bottom: calc(100% + 1vw);
+  right: 0;
+  width: 100%;
+  height: max(44px, var(--control) * .5);
+  border-radius: 1em;
+  font-size: .88em;
+}
+#drive [data-control=gas] { background: #e84112e6; border-color: #ff935b }
+#drive button.held { background: #fff; color: #14151a; box-shadow: 0 0 1em #fff5 }
+@media (orientation: portrait), (max-width: 600px) {
+  #drive { --control: 16vw }
+  .stage-name { font-size: 0; background: none; border: 0 }
+  #lap { font-size: 11px; background: #10151ed6; padding: .5em }
+  .instruments { bottom: calc(var(--control) + 65px); font-size: .85em }
+}
