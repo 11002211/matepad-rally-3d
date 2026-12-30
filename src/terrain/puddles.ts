@@ -128,6 +128,21 @@ export class Puddles {
     this.mesh.renderOrder = 1
   }
 
+  // Baked into the road mesh only. Water retention extends beyond the
+  // contact ellipse, with a wide enough falloff for the 3 m ribbon spacing.
+  wetness(x: number, z: number) {
+    let wet = 0
+    for (const p of this.pools) {
+      const dx = x-p.x, dz = z-p.z
+      if (Math.abs(dx)>12 || Math.abs(dz)>12) continue
+      const u = (dx*p.tz-dz*p.tx)/(p.width+3.2)
+      const v = (dx*p.tx+dz*p.tz)/(p.length+4.3)
+      const f = Math.min(1,Math.max(0,(1-u*u-v*v)*1.55))
+      wet = Math.max(wet,f*f*(3-2*f))
+    }
+    return wet
+  }
+
   samplePuddle(x: number, z: number) {
     for (let i = 0; i < this.pools.length; i++) {
       const p = this.pools[i]!, dx = x-p.x, dz = z-p.z
