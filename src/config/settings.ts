@@ -9,6 +9,7 @@ export interface Settings {
     minDpr: number
     maxDpr: number
     shadows: Quality
+    foliage: 'auto' | 'high' | 'medium' | 'low'
     reflections: Quality
   }
   physics: { damage: 'off' | 'visual' | 'realistic' }
@@ -74,12 +75,13 @@ export function loadSettings(): Settings {
       profile: choice(gfx.profile, 'balanced60', 'high120'),
       minDpr, maxDpr: bounded(gfx.maxDpr, 1, minDpr, 1),
       shadows: choice(gfx.shadows, 'medium', 'off', 'low', 'high'),
+      foliage: choice(gfx.foliage,'auto','high','medium','low'),
       reflections: choice(gfx.reflections, 'high', 'off', 'low', 'medium'),
     },
     physics: { damage: choice(record(data.physics).damage, 'visual', 'off', 'realistic') },
     controls: {
       sensitivity: bounded(controls.sensitivity, 1, 0.1, 3),
-      maxWheelAngleDeg: bounded(controls.maxWheelAngleDeg, 450, 90, 1080),
+      maxWheelAngleDeg: bounded(controls.maxWheelAngleDeg, 135, 90, 1080),
       deadzone: bounded(controls.deadzone, 0.04, 0, 0.3),
     },
     gameplay: {

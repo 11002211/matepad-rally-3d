@@ -1,7 +1,9 @@
+import { garageModal } from './garageModal'
+import { addSettings } from './settingsModal'
 import { vehicles, type VehicleId } from '../config/economy'
 import { defaultRace, modes, randomTrack, trackIds, tracks, type Mode, type TrackId } from '../config/modes'
 import {
-  canOpenPanel, getEffectiveCredits, isTrackUnlocked, isVehicleUnlocked, saveSettings,
+  canOpenPanel, getEffectiveCredits, isTrackUnlocked, isVehicleUnlocked, saveSettings, saveCareer,
   type Career, type Profile, type Settings,
 } from '../config/settings'
 import type { Telemetry } from '../engine/loop'
@@ -64,7 +66,7 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
     <div class="launch">
       <div class="picker">
         <button id="prev" aria-label="Previous vehicle">‹</button>
-        <span id="vehicle"></span>
+        <button id="vehicle" aria-label="Open garage"></button>
         <button id="next" aria-label="Next vehicle">›</button>
       </div>
       <button id="start" disabled>Start <span>»</span></button>
@@ -114,7 +116,7 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
       <span>${icon('route')}${track.lengthKm} km</span>
       <span>${icon('hill')}${track.elevation}</span>
       ${mode === 'race' ? `<span>${icon('race')}${defaultRace.laps} laps</span>
-      <span> ${icon('car')}Solo</span>` : ''}`
+      <span> ${icon('car')}${defaultRace.totalVehicles} cars</span>` : ''}`
     for (const button of modeButtons) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode))
     }
@@ -136,9 +138,23 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
     el('#prev').hidden = el('#next').hidden = options.length === 1
     preview(vehicle)
   }
+  el('#vehicle').onclick = () => {
+    el('#panel-title').textContent='Garage'
+    garageModal(panel,settings,career,vehicle,preview,id=>{
+      vehicle=id
+      refresh()
+      dialog.close()
+    })
+    dialog.showModal()
+  }
+  dialog.onclose=()=>preview(vehicle)
   el('#prev').onclick = () => choose(-1)
   el('#next').onclick = () => choose(1)
   startButton.onclick = () => {
+    if (!settings.testMode && career.selectedVehicleId!==vehicle) {
+      career.selectedVehicleId=vehicle
+      saveCareer(settings,career)
+    }
     if (unlocked(vehicle) && available(selected)) start({ id: selected, mode, vehicle })
   }
   function refresh() {
@@ -180,11 +196,29 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
         <p>WebGL2 · ACES Filmic · Belfast Sunset HDRI · Clearcoat PBR</p>
         <p>Use the arrows below the car to test vehicles. Hold brake to reverse.</p>
       </details>`
+    if (locked && locked!=='random') {
+      const price=tracks[locked].price
+      const buy=document.createElement('button')
+      buy.className='purchase'
+      buy.disabled=career.credits<price
+      buy.textContent=buy.disabled ? 'Locked · '+(price-career.credits)+' CR needed' : 'Unlock · '+price+' CR'
+      buy.onclick=()=>{
+        if (settings.testMode || available(locked) || career.credits<price) return
+        const next={...career,credits:career.credits-price,unlockedTracks:[...career.unlockedTracks,locked]}
+        if (!saveCareer(settings,next)) { buy.textContent='Storage unavailable'; return }
+        Object.assign(career,next)
+        selected=locked
+        refresh()
+        dialog.close()
+      }
+      panel.prepend(buy)
+    }
     function updatePanels() {
       el('#debug').hidden = !canOpenPanel(settings, 'debug')
       el('#features').hidden = !canOpenPanel(settings, 'features')
     }
     updatePanels()
+    addSettings(panel, settings, persist)
     const damage = panel.querySelector('select')!
     damage.value = settings.physics.damage
     damage.onchange = () => {
@@ -194,6 +228,7 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
     const input = panel.querySelector('input')!
     input.onchange = () => {
       settings.testMode = input.checked
+      if (!settings.testMode) vehicle=career.selectedVehicleId
       persist()
       updatePanels()
       if (locked && settings.testMode) {
@@ -234,7 +269,7 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
     el('.loading span').textContent = percent === 100 ? 'WebGL2 ready' : `Loading scene · ${percent}%`
   }
   function telemetry(stats: Telemetry, dpr: number) {
-    if (!dialog.open || !settings.testMode) return
+    if (!dialog.open || !settings.testMode || !panel.querySelector('output')) return
     el('output').textContent = `${stats.fps.toFixed(0)} FPS · ${stats.smoothedMs.toFixed(1)} ms · ${dpr.toFixed(2)} DPR`
   }
   function error(message: string) {

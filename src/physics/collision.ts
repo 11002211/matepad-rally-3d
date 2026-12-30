@@ -18,6 +18,7 @@ export class Impact {
   impulse = 0
   kickA = 0
   kickB = 0
+  closing = 0
   energy = 0
   private readonly sample = new Sample()
 
@@ -31,10 +32,11 @@ export class Impact {
     const dx = a.vx + a.spin*az - (b ? b.vx + b.spin*bz : 0)
     const dz = a.vz - a.spin*ax - (b ? b.vz - b.spin*bx : 0)
     const closing = Math.max(0,-dx*this.nx-dz*this.nz)
+    this.closing = closing
     const e = closing > 1.5 ? .19 : 0
     this.impulse = (1+e)*closing/inv
     this.energy = .5*closing*closing*(1-e*e)/inv
-    const friction = .34*this.impulse
+    const friction = (b ? .34 : .035)*this.impulse
     const ta = az*this.nz+ax*this.nx, tb = bz*this.nz+bx*this.nx
     const tangent = (dz*this.nx-dx*this.nz)/(ma+mb+ta*ta/a.inertia+(b ? tb*tb/b.inertia : 0))
     const jt = Math.max(-friction,Math.min(friction,tangent))
@@ -42,11 +44,18 @@ export class Impact {
     const jz = this.nz*this.impulse-this.nx*jt
     this.kickA = (az*jx-ax*jz)/a.inertia
     this.kickB = b ? (bx*jz-bz*jx)/b.inertia : 0
-    const push = (this.penetration+.001)/(ma+mb)
+    const push = (this.penetration+(b ? .001 : .06))/(ma+mb)
     a.x += this.nx*push*ma
     a.z += this.nz*push*ma
     a.vx += jx*ma
     a.vz += jz*ma
+    if (!b) {
+      // Keep the tangent velocity and resolve residual inward motion at the CG.
+      const outward = Math.max(0,Math.min(1.4,closing*.12)-a.vx*this.nx-a.vz*this.nz)
+      a.vx += outward*this.nx
+      a.vz += outward*this.nz
+      this.kickA = Math.max(-.48,Math.min(.48,this.kickA*.24))
+    }
     a.spin += this.kickA
     if (b) {
       b.x -= this.nx*push*mb

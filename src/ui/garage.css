@@ -1,0 +1,13 @@
+#vehicle { width:auto; font-size:.89em; color:white }
+#vehicle::before { content:'Garage · '; color:#ff906c }
+dialog:has(.garage) { margin-left:4vw; width:min(43vw,27em) }
+dialog:has(.garage)::backdrop { background:#05070b44 }
+.garage .row { justify-content:space-between; margin:.75em 0 }
+.garage b { text-transform:uppercase; font-style:italic }
+.garage .row button { width:44px; height:44px; background:#303a46; border-radius:50%; font-size:1.8em }
+.garage .stat { display:grid; grid-template-columns:6em 1fr 2em; gap:.7em; margin:.75em 0; align-items:center }
+.garage meter { width:100% }
+.garage meter::-webkit-meter-optimum-value { background:#ff662e }
+#panel .purchase { width:100%; margin-top:1em; font-weight:800 }
+#panel .purchase:disabled { background:#394451; color:#c6d2dc }
+@media(max-width:700px) { dialog:has(.garage) { width:91vw } }

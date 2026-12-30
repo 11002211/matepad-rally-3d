@@ -44,7 +44,8 @@
   background: #0c111bbc;
   border: 2px solid #ffffff80;
 }
-#drive .steering button { font-size: 2.35em }
+.steering { width: min(31vw,38vh,340px); aspect-ratio: 1; pointer-events: auto; touch-action: none }
+.steering svg { width: 100%; pointer-events: none; filter: drop-shadow(0 4px 4px #0006) }
 #drive [data-control=handbrake] {
   position: absolute;
   bottom: calc(100% + 1vw);

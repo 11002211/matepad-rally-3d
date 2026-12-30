@@ -1,3 +1,4 @@
+import { environmentProps } from '../graphics/environmentProps'
 import {
   BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh,
   Mesh, MeshStandardMaterial, Object3D,
@@ -63,15 +64,14 @@ function addFurniture(route: Route, group: Group) {
       dummy.position.set(x+dx/2,y+.55+dy/2,z+dz/2)
       dummy.rotation.x = -Math.atan2(dy,Math.hypot(dx,dz))
       dummy.scale.set(.13,.41,Math.hypot(dx,dy,dz)+.035)
-      const bend = Math.abs(next.tx-r.tx)+Math.abs(next.tz-r.tz) > .022
-      place(rails,k,bend && i%4 < 2 ? 0xe64519 : 0xc2c6c7)
+      place(rails,k,0x929ca1)
       if (i%6 === 0) {
         dummy.position.set(r.x+r.tz*6.25*side,r.y+.39,r.z-r.tx*6.25*side)
         dummy.scale.set(.14,.86,.1)
         place(flags,flag++,0xfbf9e9)
         dummy.position.y += .29
         dummy.scale.y = .2
-        place(flags,flag++,0xfe4e12)
+        place(flags,flag++,0x495662)
       }
     }
   }
@@ -93,10 +93,11 @@ export class Track {
   readonly route: Route
   readonly puddles: Puddles
   readonly group: Group
-  constructor(id: TrackId, maps: TerrainMaps) {
+  constructor(id: TrackId, maps: TerrainMaps, density=1) {
     this.route = new Route(id)
     this.group = buildRibbon(this.route,maps)
     addFurniture(this.route,this.group)
+    environmentProps(this.route,this.group,density)
     this.puddles = new Puddles(this.route)
     if (this.puddles.pools.length) this.group.add(this.puddles.mesh)
   }

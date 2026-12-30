@@ -196,10 +196,10 @@ dialog p { line-height: 1.5; color: #cbccd1 }
 dialog label, summary { justify-content: space-between; margin-top: 1em; padding-block: .5em; border-top: var(--line) }
 summary { justify-content: flex-start }
 #close { width: 44px }
-input { appearance: none; width: 54px; height: 30px; border-radius: 15px; background: #545965; cursor: pointer }
-input::before { content: ''; display: block; margin: 4px; width: 22px; height: 22px; background: white; border-radius: 50% }
-input:checked { background: var(--orange) }
-input:checked::before { transform: translateX(24px) }
+input[type=checkbox] { appearance: none; width: 54px; height: 30px; border-radius: 15px; background: #545965; cursor: pointer }
+input[type=checkbox]::before { content: ''; display: block; margin: 4px; width: 22px; height: 22px; background: white; border-radius: 50% }
+input[type=checkbox]:checked { background: var(--orange) }
+input[type=checkbox]:checked::before { transform: translateX(24px) }
 @media (max-width: 1000px), (max-height: 620px) {
   :root { font-size: clamp(11px, 1.36vw, 14px); --pad: 3.25vw; --bottom: 2.8vh }
   header { gap: 1em }
@@ -272,4 +272,25 @@ input:checked::before { transform: translateX(24px) }
 @media (max-height: 490px) {
   .launch { bottom: calc(var(--rack) + 1vh) }
   .picker button, #start { min-height: 36px }
+}
+#panel input[type=range] { width: 39%; accent-color: var(--orange); touch-action: pan-y }
+#panel select { color: white }
+#panel label { display: flex; align-items: center; gap: .4em }
+#panel small { font-variant-numeric: tabular-nums; color: #ff986e; margin-left: auto }
+dialog { max-height: 90dvh; overflow-y: auto; touch-action: pan-y }
+#panel, #panel * { touch-action: pan-y }
+#boot { overflow-y:auto; touch-action:pan-y }
+#boot :is(header,.detail,.tracks,.cards,.card,.launch), #boot .card * { touch-action:pan-y }
+@media (max-height:720px) and (orientation:landscape) {
+  :root { --pad:3vw; --rack:max(34dvh,175px) }
+  header { padding-top:1.5dvh; gap:.8em }
+  .detail { padding-block:.4em }
+  .tracks { padding-block:.5em }
+  h1 { font-size:clamp(25px,4.5vw,48px) }
+  .launch { gap:.35em; bottom:calc(var(--rack) + 1.5dvh) }
+}
+@media (max-height:490px) {
+  #boot { grid-template-rows:52px 226px 185px }
+  #boot .launch { top:184px; bottom:auto }
+  #boot .cards { min-height:120px }
 }

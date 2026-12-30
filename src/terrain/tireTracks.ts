@@ -28,11 +28,18 @@ class Batch {
 export class TireTracks {
   readonly group = new Group()
   private readonly batches: Batch[] = []
-  private cursor = 0
+  private readonly ring: {cursor:number}
   private readonly last = Array.from({length:4}, () => ({
     x:0, y:0, z:0, u:0, v:0, active:false,
   }))
-  constructor() {
+  // Each driver has separate wheel history. Rivals share the same draw buffers.
+  constructor(shared?:TireTracks) {
+    if (shared) {
+      this.ring=shared.ring
+      this.batches=shared.batches
+      return
+    }
+    this.ring={cursor:0}
     const material = new MeshBasicMaterial({
       transparent:true, vertexColors:true, opacity:.52, depthWrite:false, side: DoubleSide,
       polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2,
@@ -59,8 +66,8 @@ export class TireTracks {
       if (p.active && d < .065) continue
       const y = w.q.y+.018, u = Math.cos(car.yaw+w.steer)*.112, v = -Math.sin(car.yaw+w.steer)*.112
       if (p.active && d < 2.25) {
-        const block = this.batches[Math.floor(this.cursor/capacity)]!
-        const n = (this.cursor%capacity)*4
+        const block = this.batches[Math.floor(this.ring.cursor/capacity)]!
+        const n = (this.ring.cursor%capacity)*4
         block.position.setXYZ(n,p.x-p.u,p.y,p.z-p.v)
         block.position.setXYZ(n+1,p.x+p.u,p.y,p.z+p.v)
         block.position.setXYZ(n+2,w.x-u,y,w.z-v)
@@ -72,7 +79,7 @@ export class TireTracks {
         block.position.needsUpdate = block.color.needsUpdate = true
         const range = block.geometry.drawRange
         range.count = Math.max(range.count,(n+4)*1.5)
-        this.cursor = (this.cursor+1)%(capacity*chunks)
+        this.ring.cursor = (this.ring.cursor+1)%(capacity*chunks)
       }
       p.x = w.x; p.z = w.z; p.y = y; p.u = u; p.v = v; p.active = true
     }

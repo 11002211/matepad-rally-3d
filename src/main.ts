@@ -1,7 +1,15 @@
+import { raceGrid } from './ai/raceGrid'
+import { RaceManager } from './game/raceManager'
+import { raceHud } from './ui/raceHud'
+import { driveAudio } from './ui/audioPanel'
+import { audioEngine } from './audio/audioEngine'
 import {
-  Color, DirectionalLight, FogExp2, HemisphereLight, InstancedMesh, Mesh, Scene,
+  type WebGLRenderer, InstancedMesh, Mesh, Scene,
   type Group, type PerspectiveCamera,
 } from 'three'
+import { lightingAndAtmosphere } from './graphics/lightingAndAtmosphere'
+import { particles } from './graphics/particles'
+import { vehicleLights } from './vehicles/vehicleLights'
 import type { VehicleId } from './config/economy'
 import { tracks } from './config/modes'
 import { loadCareer, loadSettings } from './config/settings'
@@ -24,6 +32,7 @@ const root = document.querySelector<HTMLElement>('#boot')!
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!
 let catalog: Awaited<ReturnType<typeof loadCatalog>>
 let showcase: Awaited<ReturnType<typeof createShowcase>>
+let engine: WebGLRenderer
 let loader: AssetLoader
 let terrain: Awaited<ReturnType<typeof loadTerrainMaps>> | undefined
 let scene: Scene
@@ -55,6 +64,7 @@ function menu() {
   root.inert = false
   canvas.classList.remove('driving')
   layout(canvas.clientWidth,canvas.clientHeight)
+  boot.refresh()
   boot.progress(100)
 }
 
@@ -62,18 +72,23 @@ async function launch(selection: Selection) {
   if (drive || root.inert) return
   root.inert = true
   boot.progress(12)
+  let sound: ReturnType<typeof audioEngine>
+  try { sound=audioEngine(settings) } catch { console.warn('Audio unavailable') }
   try {
     terrain ??= await loadTerrainMaps(loader,boot.progress)
     boot.progress(65)
     const environment = await loader.loadEnvironment(tracks[selection.id].hdri)
     boot.progress(85)
-    drive = session(selection,catalog(selection.vehicle,true),new Track(selection.id,terrain),environment)
+    const gfx=settings.graphics
+    const density={auto:gfx.profile==='high120' ? .48 : .78,high:1,medium:.63,low:.3}[gfx.foliage]
+    drive = session(selection,catalog(selection.vehicle,true),new Track(selection.id,terrain,density),environment,sound)
     scene = drive.scene
     camera = drive.camera
     root.hidden = true
     canvas.classList.add('driving')
     layout(canvas.clientWidth,canvas.clientHeight)
   } catch (error) {
+    sound?.dispose()
     console.error(error)
     menu()
     boot.error('Could not load this stage. Check the connection and press Start to retry.')
@@ -83,60 +98,106 @@ async function launch(selection: Selection) {
 function session(
   selection: Selection, model: Group, track: Track,
   environment: Awaited<ReturnType<AssetLoader['loadEnvironment']>>,
+  sound: ReturnType<typeof audioEngine>,
 ) {
   const world = new Scene()
   const car = new CarPhysics(model,track,settings)
+  const grid=selection.mode==='race' ? raceGrid(car,world,catalog) : undefined
+  const race=grid ? new RaceManager(grid.cars,career) : undefined
   const rig = new CameraRig(car,settings.gameplay.cameraFov)
   const marks = new TireTracks()
-  const weather = tracks[selection.id].weather
-  const gray = weather === 'rain' || weather === 'snow'
   world.background = environment.sky
   world.environment = environment.ibl.texture
-  world.backgroundIntensity = .77
-  world.environmentIntensity = settings.graphics.reflections === 'off' ? 0 : .91
-  world.fog = new FogExp2(new Color(gray ? 0xb1bfcb : weather === 'sunset' ? 0xe4af86 : 0xcddce5),
-    gray ? .008 : .0058)
-  const sun = new DirectionalLight(gray ? 0xe6efff : 0xffe2ba, gray ? 1.25 : 2.25)
-  sun.castShadow = settings.graphics.shadows !== 'off'
-  const resolution = { off:512, low:512, medium:1024, high:2048 }[settings.graphics.shadows]
-  sun.shadow.mapSize.set(resolution,resolution)
-  const frustum = sun.shadow.camera
-  frustum.left = frustum.bottom = -7
-  frustum.right = frustum.top = 7
-  frustum.far = 40
-  frustum.updateProjectionMatrix()
-  sun.shadow.normalBias = .022
-  world.add(track.group,marks.group,model,sun,sun.target,new HemisphereLight(0xe8f4ff,0x867464,.6))
+  const atmosphere = lightingAndAtmosphere(world,car,rig.camera,engine)
+  const effects = particles(car)
+  const lights = vehicleLights(world,car)
+  world.add(track.group,marks.group,model,rig.camera,effects.points)
 
+  let paused=false, count=4
   const hud = mountHud(car,selection.mode,() => {
-    car.reset()
+    if (paused || race?.finished) return
+    if (race) race.recover()
+    else car.reset()
     marks.interrupt()
+    effects.reset()
     rig.update(0)
-  },() => rig.toggle(),menu)
+  },() => { if (!paused && !race?.finished) rig.toggle() },menu)
+  driveAudio(settings,value=>{
+    paused=value
+    hud.clear()
+    sound?.pause(value)
+  })
+  function again() {
+    menu()
+    void launch(selection)
+  }
+  const removeTiming=race ? raceHud(race,again,menu) : undefined
 
   function step(dt: number) {
-    car.step(dt,hud.controls)
-    marks.update(car)
+    if (paused || document.hidden || race?.complete) return
+    if (race) {
+      race.time+=dt
+      const next=Math.max(0,Math.ceil(-race.time))
+      if (next!==count) {
+        count=next
+        sound?.cue(count ? 485 : 970,count ? .13 : .39)
+      }
+      if (race.time<0) {
+        sound?.update(car,false,dt,0,false)
+        return
+      }
+    }
+    const finished=race?.finished ?? false
+    if (!finished) {
+      hud.update(dt)
+      car.step(dt,hud.controls)
+      marks.update(car)
+    }
+    grid?.step(dt)
+    const laps=race?.player.laps
+    race?.update(dt)
+    if (race && race.player.laps!==laps) {
+      sound?.cue(race.finished ? 1320 : 790,race.finished ? .85 : .26)
+      if (race.finished) {
+        hud.clear()
+        model.visible=false
+      }
+    }
+    if (finished) return
+    sound?.update(car,hud.controls.gas,dt,car.impact,!!race?.finished)
+    effects.update(dt,grid?.cars)
     rig.update(dt)
     track.puddles.time.value += dt
   }
 
   function pose() {
+    if (document.hidden || paused || race?.finished) return
     car.pose()
-    sun.target.position.copy(model.position)
-    sun.position.set(car.x-7,car.y+12,car.z+5)
+    grid?.pose()
+    lights.update(hud.controls)
+    atmosphere.render()
   }
 
   function dispose() {
+    removeTiming?.()
+    sound?.dispose()
     hud.dispose()
-    sun.shadow.dispose()
+    rig.dispose()
+    grid?.dispose()
+    atmosphere.dispose()
+    effects.dispose()
+    lights.dispose()
     environment.sky.dispose()
     environment.ibl.dispose()
     // Keep shared vehicle materials, wheel geometry and terrain arrays resident.
-    model.getObjectByName('chassis')!.traverse(node => {
-      if (node instanceof Mesh) node.geometry.dispose()
-    })
-    world.remove(model)
+    function release(body:Group) {
+      body.getObjectByName('chassis')!.traverse(node=>{
+        if (node instanceof Mesh) node.geometry.dispose()
+      })
+      world.remove(body)
+    }
+    if (grid) grid.cars.forEach(c=>release(c.model))
+    else release(model)
     world.traverse(node => {
       if (node instanceof InstancedMesh) node.dispose()
       if (node instanceof Mesh) {
@@ -145,11 +206,13 @@ function session(
       }
     })
   }
-  return { scene: world, camera: rig.camera, step, pose, dispose }
+  return { scene: world, camera: rig.camera, step, pose, dispose,
+    get frozen() { return paused || race?.finished } }
 }
 
 async function start() {
   const { renderer, observeSize, adapt } = createRenderer(canvas,settings.graphics)
+  engine = renderer
   loader = new AssetLoader(renderer)
   boot.progress(15)
   showcase = await createShowcase(loader,settings.graphics,boot.progress)
@@ -165,9 +228,9 @@ async function start() {
 
   const stop = startLoop(settings.graphics,dt => drive?.step(dt),(_alpha,stats) => {
     latest = stats
-    adapt(stats)
-    drive?.pose()
-    renderer.render(scene,camera)
+    if (!drive?.frozen) adapt(stats)
+    if (drive) drive.pose()
+    else renderer.render(scene,camera)
   })
   canvas.addEventListener('webglcontextlost',() => {
     stop()
