@@ -14,7 +14,7 @@ export class Tire {
   // Solve wheel inertia and the tire reaction together. At walking speed the
   // explicit tire stiffness would reverse the contact velocity every tick.
   step(dt: number, speed: number, lateral: number, radius: number, load: number,
-    surface: Surface, water: number, torque: number, brake: number) {
+    surface: Surface, water: number, torque: number, brake: number, stiffness=1) {
     const v = Math.abs(speed)
     const regular = Math.sqrt(speed*speed + 2.25)
     const grip = 1 - water*surface.aquaplaneFactor*Math.min(1,speed*speed/900)
@@ -38,7 +38,7 @@ export class Tire {
     this.slipRatio = (this.omega*radius-speed)/Math.max(regular,Math.abs(this.omega*radius))
     this.slipAngle = Math.atan2(lateral,Math.max(regular,2.8))
     this.fx = limit*magic(this.slipRatio,10)
-    this.fy = -limit*magic(this.slipAngle,7)
+    this.fy = -limit*Math.tanh(this.slipAngle*stiffness*(surface.friction > 1 ? 14 : 10))
     const magnitude = Math.sqrt(this.fx*this.fx + this.fy*this.fy)
     if (magnitude > limit) {
       this.fx *= limit/magnitude

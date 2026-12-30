@@ -142,20 +142,25 @@ export class Damage {
     })
   }
 
-  hit(car: Body, hit: Impact, sign = 1, share = 1) {
-    const energy = hit.energy*share
-    if (this.mode === 'off' || energy < 4200) return
+  severity(speed: number) {
+    if (speed < .7) return 0
+    if (speed <= 4) return .02+.04*(speed-.7)/3.3
+    if (speed <= 12) return .06+.14*(speed-4)/8
+    return Math.min(.45,.2+.0125*(speed-12))
+  }
+
+  hit(car: Body, hit: Impact, sign = 1, share = 1, severity = this.severity(hit.closing)*share) {
+    if (this.mode === 'off' || severity <= 0) return
     const c = Math.cos(car.yaw), s = Math.sin(car.yaw)
     const x = (hit.x-car.x)*c-(hit.z-car.z)*s
     const z = (hit.x-car.x)*s+(hit.z-car.z)*c
     const nx = sign*(hit.nx*c-hit.nz*s), nz = sign*(hit.nx*s+hit.nz*c)
-    const severity = Math.min(1,Math.sqrt((energy-4200)/135000))
     const zone = Math.abs(nz) > Math.abs(nx) ? (z > 0 ? 'front' : 'rear') : (x > 0 ? 'left' : 'right')
-    this[zone] = Math.min(1,this[zone]+severity*.84)
-    for (let i = 0; i < this.panels.length; i++) this.panels[i]!.dent(x,z,nx,nz,severity)
+    this[zone] = Math.min(1,this[zone]+severity)
+    for (let i = 0; i < this.panels.length; i++) this.panels[i]!.dent(x,z,nx,nz,severity*2)
     if (this.mode === 'realistic') {
       const severe = Math.max(0, Math.max(this.front,this.rear,this.left,this.right)-.3)
-      this.pull = Math.max(-.065,Math.min(.065,this.pull+severe*(x >= 0 ? .055 : -.055)))
+      this.pull = Math.max(-.065,Math.min(.065,this.pull+severe*(x >= 0 ? severity*.12 : -severity*.12)))
       this.power = 1-.62*severe
     }
   }

@@ -1,0 +1,118 @@
+import { defaultRace } from '../config/modes'
+import { podiumCredits } from '../config/economy'
+import { saveCareer, type Career } from '../config/settings'
+import type { CarPhysics } from '../physics/carPhysics'
+
+const gates = 12
+class Entry {
+  distance: number
+  previous: number
+  next = 0
+  laps = 0
+  start = 0
+  best = Infinity
+  finish = Infinity
+  constructor(readonly car:CarPhysics) {
+    this.previous = car.center.progress
+    this.distance = this.previous-1
+  }
+  advance(time:number,dt:number) {
+    const p=this.car.center.progress
+    const diff=p-this.previous
+    const delta=diff-Math.round(diff)
+    this.previous=p
+    // Discontinuous changes cannot validate a checkpoint.
+    if (Math.abs(delta)*this.car.track.route.length>4) return
+    const before=this.distance
+    this.distance+=delta
+    const gate=this.next/gates
+    if (before>=gate || this.distance<gate) return
+    const crossing=time-dt*(this.distance-gate)/delta
+    if (this.next%gates===0) {
+      if (this.next>0) {
+        this.best=Math.min(this.best,crossing-this.start)
+        this.laps++
+        if (this.laps===defaultRace.laps) this.finish=crossing
+      }
+      this.start=crossing
+    }
+    this.next++
+  }
+}
+
+export class RaceManager {
+  readonly entries: Entry[]
+  readonly player: Entry
+  readonly order: Entry[]
+  time = -3
+  wrong = 0
+  reward = 0
+  saved = true
+  complete = false
+  constructor(cars:CarPhysics[], private career:Career) {
+    this.entries=cars.map(c=>new Entry(c))
+    this.player=this.entries[0]!
+    this.order=this.entries.slice().reverse()
+  }
+  get finished() { return this.player.finish!==Infinity }
+  get position() { return this.order.indexOf(this.player)+1 }
+
+  recover() {
+    if (this.time<0 || this.finished) return
+    const a=this.player, n=a.car.track.route.count
+    const row=Math.floor(a.previous*n)%n
+    const r=a.car.track.route.rows[row]!
+    let lane=0
+    // Recover on the same cross-section without materializing inside a rival.
+    for (let attempt=0;attempt<7;attempt++) {
+      lane=(attempt%2 ? 1 : -1)*Math.ceil(attempt/2)*2.8
+      let free=true
+      for (let i=1;i<this.entries.length;i++) {
+        const other=this.entries[i]!.car
+        if (!other.model.visible) continue
+        const x=other.x-r.x, z=other.z-r.z
+        if (Math.abs(x*r.tx+z*r.tz)<5 && Math.abs(x*r.tz-z*r.tx-lane)<2.7) free=false
+      }
+      if (free) break
+      if (attempt===6) return
+    }
+    a.car.reset(row,lane,false)
+    const delta=a.car.center.progress-a.previous
+    a.distance+=delta-Math.round(delta)
+    a.previous=a.car.center.progress
+    this.wrong=0
+  }
+
+  update(dt:number) {
+    const firstFinish=!this.finished
+    let active=0
+    for (let i=0;i<this.entries.length;i++) {
+      const e=this.entries[i]!
+      if (e.finish!==Infinity) continue
+      e.advance(this.time,dt)
+      if (e.finish===Infinity) active++
+      else if (i) e.car.model.visible=false
+    }
+    for (let i=1;i<this.order.length;i++) {
+      const e=this.order[i]!
+      let j=i
+      while (j>0) {
+        const prev=this.order[j-1]!
+        if (prev.finish<e.finish || (prev.finish===e.finish && prev.distance>=e.distance)) break
+        this.order[j]=prev
+        j--
+      }
+      this.order[j]=e
+    }
+    const c=this.player.car
+    const r=c.track.route.rows[Math.floor(c.center.progress*c.track.route.count)]!
+    this.wrong=c.vx*r.tx+c.vz*r.tz< -2 ? this.wrong+dt : 0
+    if (firstFinish && this.finished && !c.settings.testMode) {
+      const rank=this.position
+      this.reward=rank===1 || rank===2 || rank===3 ? podiumCredits[rank] : 0
+      this.career.credits+=this.reward
+      this.saved=saveCareer(c.settings,this.career)
+    }
+    this.complete=active===0 || this.time-this.player.finish>120
+  }
+}

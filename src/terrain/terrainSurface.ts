@@ -87,23 +87,38 @@ export function terrainSurface(route: Route, maps: TerrainMaps) {
         a = verge;
         b = outer;
         blend = smoothstep(7.1, 8.5, border);
-        if (border > 8.6) {
-          a = outer;
-          b = 6.0;
-          blend = smoothstep(8.7, 10.5, border);
-        }
       }
+      float hill = smoothstep(9.5,14.,border);
+      float steep = 1. - abs((vec4(normalize(vNormal),0.) * viewMatrix).y);
+      float altitude = cameraPosition.y-heightDelta;
+      vec2 macroUV = mat2(.8,.6,-.6,.8)*ribbon.xy*.033+vec2(.37,.71);
+      float patchiness = texture(colors,vec3(macroUV*.31,4.)).r;
+      float stone = smoothstep(.025,.16,steep+.06*patchiness);
+      float frost = smoothstep(-38.,22.,altitude+patchiness*20.);
       // Ice uses packed snow with a smoother, colder specular response.
       float ice = mix(step(7.5,a),step(7.5,b),blend) * (1. - smoothstep(5.1,6.1,border));
       a = min(7.,a);
       b = min(7.,b);
-      vec2 st = ribbon.xy * 0.23;
+      vec2 st = ribbon.xy * 0.16 + .16*sin(macroUV.yx*2.);
       vec3 albedo = mix(texture(colors,vec3(st,a)).rgb,texture(colors,vec3(st,b)).rgb,blend);
       vec4 relief = mix(texture(details,vec3(st,a)),texture(details,vec3(st,b)),blend);
       float edge = smoothstep(${roadEdge - .5}, ${roadEdge + .5}, border);
       float shoulder = edge * (1. - step(6.6,border));
       albedo = mix(albedo, texture(colors,vec3(st,verge)).rgb, shoulder);
       relief = mix(relief, texture(details,vec3(st,verge)), shoulder);
+      const float bank = ${route.id==='snowyMountain' ? '7.' : '2.'};
+      const float soil = ${route.id==='snowyMountain' ? '6.' : '4.'};
+      float cover = bank==7. ? .58+.42*frost : smoothstep(.02,.22,patchiness+.05*frost);
+      vec3 ground = mix(texture(colors,vec3(macroUV,soil)).rgb,
+        texture(colors,vec3(macroUV,bank)).rgb,cover);
+      ground = mix(ground,texture(colors,vec3(macroUV,6.)).rgb,stone);
+      vec3 fine = texture(colors,vec3(st,bank)).rgb;
+      vec3 macroColor = mix(texture(colors,vec3(macroUV,a)).rgb,
+        texture(colors,vec3(macroUV,b)).rgb,blend);
+      macroColor = mix(macroColor,texture(colors,vec3(macroUV,verge)).rgb,shoulder);
+      albedo = mix(mix(albedo,macroColor,.31),mix(ground,fine,.28),hill);
+      relief = mix(relief,texture(details,vec3(st,bank)),hill);
+      relief.rg = mix(relief.rg,vec2(.5),hill*.55);
       relief.rg = mix(relief.rg,vec2(.5),ice*.9);
       relief.a = mix(relief.a,.13,ice);
       albedo *= mix(vec3(1.),vec3(.38,.59,.78),ice);
@@ -111,7 +126,7 @@ export function terrainSurface(route: Route, maps: TerrainMaps) {
       float wet = ${route.id === 'rainyMudForest' ? '0.52' : '0.0'};
       diffuseColor.rgb *= albedo * (1.0-0.095*wear-0.44*wet);
     `).replace('#include <roughnessmap_fragment>', `
-      float roughnessFactor = clamp(relief.a * (1.0-wet) - wear*0.06,0.19,1.0);
+      float roughnessFactor = clamp(relief.a * (1.0-wet) - wear*0.06,0.12,1.0);
     `).replace('#include <normal_fragment_maps>', `
       vec2 slope = relief.rg * 2.0 - 1.0;
       normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x,0.,-slope.y) * 0.72);

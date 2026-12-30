@@ -1,0 +1,33 @@
+.timing { position:absolute; top:4.4em; background:#0b121dda; padding:.7em 1em; border-left:4px solid var(--orange); border-radius:.4em; font-variant-numeric:tabular-nums }
+.timing b { display:block; font-size:1.6em; font-style:italic }
+.timing span { display:block; white-space:pre; font: bold .87em/1.5 monospace }
+.timing canvas { display:block; width:clamp(115px,15vw,205px) }
+.signal { position:absolute; top:26%; width:100%; text-align:center; font-size:clamp(28px,7vw,100px); font-weight:1000; font-style:italic; text-shadow:0 3px 16px #080a10 }
+.race-cover { position:fixed; inset:0; display:grid; place-items:center; background:#050913b8; z-index:4; overflow:auto; padding:3vh 2vw }
+.race-cover article { background:linear-gradient(125deg,#222e3e,#0d121b); border:var(--line); border-radius:1em; padding:clamp(14px,3vw,38px); width:min(94vw,39em); font-variant-numeric:tabular-nums }
+.race-cover small { color:#ff895a; letter-spacing:.2em; font-weight:800 }
+.race-cover h2 { font-size:2em; margin-top:.25em }
+.race-cover table { width:100%; text-align:left; border-collapse:collapse; text-transform:capitalize }
+.race-cover td,.race-cover th { padding:.64em .35em; border-bottom:var(--line) }
+.race-cover th { color:#9facbe; font-size:.84em }
+.race-cover tbody tr:nth-child(-n+3) td:first-child { color:#ffd681; font-weight:bold }
+.race-cover .mine { background:#e9511c38; color:#ffae81; font-weight:bold }
+.race-cover footer { display:flex; gap:.75em; margin-top:1.25em }
+.race-cover button,#panel .purchase { flex:1; background:#364152; border-radius:.5em; padding:.85em; color:white }
+.race-cover button:last-child,#panel .purchase { background:#df4719 }
+.race-cover,.race-cover * { touch-action:pan-y }
+@media(max-height:540px) {
+  .timing { top:3.6em; font-size:.87em }
+  .timing canvas { width:112px }
+  .race-cover article { font-size:13px }
+  .race-cover td { padding:.34em }
+}
+.sound-panel { position:absolute; top:4em; right:0; padding:1em; border-radius:.7em; background:#0d1423f5; width:min(90vw,23em); pointer-events:auto; z-index:2 }
+.sound-panel label { display:flex; align-items:center; justify-content:space-between; min-height:3em }
+.sound-panel input { width:48%; accent-color:var(--orange) }
+@media(max-width:850px) { #drive .drive-bar button { padding:.55em; font-size:.84em } .drive-bar { flex-wrap:wrap } }
+#drive.paused::before { content:'PAUSED'; position:absolute; inset:0; display:grid; place-items:center; font-size:clamp(30px,5vw,78px); font-weight:1000; font-style:italic; letter-spacing:.08em; background:#090e1a80 }
+.paused :is(.steering,.pedals,.signal,.instruments) { visibility:hidden }
+.paused .drive-bar { position:relative }
+#drive .sound-panel { max-height:70dvh; overflow-y:auto; touch-action:pan-y }
+#drive .sound-panel label { touch-action:pan-y }
