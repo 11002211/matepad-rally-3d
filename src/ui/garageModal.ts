@@ -1,10 +1,10 @@
-import { ratings, vehicles, type VehicleId } from '../config/economy'
+import { ratings, entries as vehicles, vehicleName, type GarageId } from '../config/economy'
 import { saveCareer, type Settings, type Career } from '../config/settings'
 import './garage.css'
 
-export function garageModal(panel:HTMLElement, settings:Settings, career:Career, equipped:VehicleId,
-  preview:(id:VehicleId)=>void, equip:(id:VehicleId)=>void) {
-  const ids=Object.keys(vehicles) as VehicleId[]
+export function garageModal(panel:HTMLElement, settings:Settings, career:Career, equipped:GarageId,
+  preview:(id:GarageId)=>void, equip:(id:GarageId)=>void) {
+  const ids=Object.keys(vehicles) as GarageId[]
   let index=ids.indexOf(equipped)
   function draw() {
     const id=ids[index]!, price=vehicles[id].price
@@ -15,7 +15,7 @@ export function garageModal(panel:HTMLElement, settings:Settings, career:Career,
       <div class="row"><small>${index+1} / ${ids.length}</small>
       <strong>${settings.testMode?'∞':career.credits.toLocaleString()} CR</strong></div>
       <div class="row"><button aria-label="Previous vehicle">‹</button>
-      <b>${id==='asti'?"Asti Stradale ’89":id}</b><button aria-label="Next vehicle">›</button></div>
+      <b>${vehicleName(id)}</b><button aria-label="Next vehicle">›</button></div>
       ${['Power','Grip','Off-Road','Handling'].map((label,i)=>
         `<div class="stat">${label}<meter min="0" max="100" value="${stats[i]}"></meter>${stats[i]}</div>`).join('')}
       <button class="purchase" ${locked || id===equipped?'disabled':''}>

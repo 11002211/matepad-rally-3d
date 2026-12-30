@@ -12,7 +12,7 @@ import {
 import { lightingAndAtmosphere } from './graphics/lightingAndAtmosphere'
 import { particles } from './graphics/particles'
 import { vehicleLights } from './vehicles/vehicleLights'
-import type { VehicleId } from './config/economy'
+import type { GarageId } from './config/economy'
 import { tracks } from './config/modes'
 import { loadCareer, loadSettings } from './config/settings'
 import { AssetLoader } from './engine/assetLoader'
@@ -40,9 +40,9 @@ let terrain: Awaited<ReturnType<typeof loadTerrainMaps>> | undefined
 let scene: Scene
 let camera: PerspectiveCamera
 let drive: ReturnType<typeof session> | undefined
-let previewId: VehicleId | undefined
+let previewId: GarageId | undefined
 
-function preview(vehicle: VehicleId) {
+function preview(vehicle: GarageId) {
   if (!catalog || !showcase || previewId === vehicle) return
   showcase.display(catalog(vehicle))
   previewId = vehicle

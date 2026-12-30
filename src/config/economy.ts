@@ -21,6 +21,23 @@ export const vehicles = {
 } as const
 export type VehicleId = keyof typeof vehicles
 
+// Keep physical chassis IDs separate from selectable bodywork.
+export const entries = {
+  ...vehicles,
+  comet: { body:null, model:models.pack, price:14400 },
+  summit: { body:null, model:models.pack, price:11200 },
+} as const
+export type GarageId = keyof typeof entries
+
+export function chassis(id: GarageId): VehicleId {
+  return id==='comet' ? 'sport' : id==='summit' ? 'offroad' : id
+}
+
+export function vehicleName(id: string) {
+  return id==='asti' ? "Asti Stradale ’89" : id==='comet' ? 'Comet R6'
+    : id==='summit' ? 'Summit Raid' : id.charAt(0).toUpperCase()+id.slice(1)
+}
+
 export const podiumCredits = { 1: 1000, 2: 650, 3: 400 } as const
 export const roamBonuses = {
   explorationPerKm: 50,
@@ -30,5 +47,5 @@ export const roamBonuses = {
 
 // Keep the garage and the numerical solver on one set of tuning indices.
 export const ratings = Object.fromEntries(
-  (Object.keys(vehicles) as VehicleId[]).map(id => [id,profiles[id].ratings])
-) as Record<VehicleId,readonly [number,number,number,number]>
+  (Object.keys(entries) as GarageId[]).map(id => [id,profiles[chassis(id)].ratings])
+) as Record<GarageId,readonly [number,number,number,number]>

@@ -15,18 +15,11 @@ export function createRenderer(canvas: HTMLCanvasElement, graphics: Settings['gr
   renderer.shadowMap.type = PCFSoftShadowMap
   renderer.setPixelRatio(graphics.maxDpr)
 
-  let sampleMs = 0
+  const dpr=new ResolutionController()
   function adapt(stats: Telemetry) {
-    sampleMs += stats.frameMs
-    if (sampleMs < 900) return
-    sampleMs = 0
-    const budget = 1000 / (graphics.profile === 'balanced60' ? 60 : 90)
-    const current = renderer.getPixelRatio()
-    // Hysteresis avoids repeated buffer resizes around the target.
-    const delta = stats.smoothedMs > budget * 1.1 ? -0.05
-      : stats.smoothedMs < budget * 1.025 ? 0.05 : 0
-    const next = Math.max(graphics.minDpr, Math.min(graphics.maxDpr, current + delta))
-    if (next !== current) renderer.setPixelRatio(next)
+    const current=renderer.getPixelRatio()
+    const next=dpr.sample(performance.now(),stats.smoothedMs,current,graphics)
+    if (next!==current) renderer.setPixelRatio(next)
   }
 
   function observeSize(layout: (width: number, height: number) => void) {
@@ -44,4 +37,25 @@ export function createRenderer(canvas: HTMLCanvasElement, graphics: Settings['gr
   }
 
   return { renderer, adapt, observeSize }
+}
+
+// Evaluate sustained load. A 60 Hz panel cannot report sub-16 ms frames
+// when VSync is active, so allow a small positive recovery margin.
+export class ResolutionController {
+  private changed=-Infinity
+  private direction=0
+  private since=0
+
+  sample(now:number, ms:number, current:number, graphics:Settings['graphics']) {
+    const budget=1000/(graphics.profile==='balanced60' ? 60 : 90)
+    const demand=ms>budget*1.14 ? -1 : ms>0 && ms<budget*1.025 ? 1 : 0
+    if (demand!==this.direction) {
+      this.direction=demand
+      this.since=now
+    }
+    if (!demand || now-this.changed<2100 || now-this.since<(demand<0 ? 450 : 1400)) return current
+    const next=Math.max(graphics.minDpr,Math.min(graphics.maxDpr,Math.round((current+.05*demand)*100)/100))
+    if (current!==next) this.changed=now
+    return next
+  }
 }

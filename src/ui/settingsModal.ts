@@ -26,9 +26,26 @@ export function addSettings(panel: HTMLElement, s: Settings, save: () => void) {
     row(title).append(value,input)
   }
   const { graphics:g,controls:c,gameplay:p } = s
+  function toggle(name:string, on:boolean, change:(checked:boolean)=>void) {
+    const input=document.createElement('input')
+    input.type='checkbox'
+    input.setAttribute('role','switch')
+    input.checked=on
+    input.onchange=()=>{change(input.checked);save()}
+    row(name).append(input)
+  }
+  toggle('PC Mode · RX 550',g.pcMode,v=>g.pcMode=v)
+  const note=document.createElement('p')
+  note.className='pc-note'
+  note.textContent='Desktop scenery, 2K shadows and headlight beams. Changes apply on stage start. Press H to hide the HUD for video.'
+  panel.querySelector('#debug')!.before(note)
   choice('FPS Profile',g.profile,{balanced60:'60',high120:'90–120'},v=>g.profile=v)
   choice('Shadow Quality',g.shadows,{off:'Off',low:'Low',medium:'Medium',high:'High'},v=>g.shadows=v)
   choice('Foliage Density',g.foliage,{auto:'Auto',high:'High',medium:'Medium',low:'Low'},v=>g.foliage=v)
+  toggle('Ghost Car',p.ghostCar,v=>p.ghostCar=v)
+  toggle('Rival Markers',p.rivalMarkers,v=>p.rivalMarkers=v)
+  toggle('Speed Lines',p.speedLines,v=>p.speedLines=v)
+  toggle('Haptics',p.haptics,v=>p.haptics=v)
   const audio=document.createElement('section')
   panel.querySelector('#debug')!.before(audio)
   volumeSliders(audio,s)

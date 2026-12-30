@@ -1,6 +1,6 @@
 import { garageModal } from './garageModal'
 import { addSettings } from './settingsModal'
-import { vehicles, type VehicleId } from '../config/economy'
+import { entries as vehicles, vehicleName, type GarageId } from '../config/economy'
 import { defaultRace, modes, randomTrack, trackIds, tracks, type Mode, type TrackId } from '../config/modes'
 import {
   canOpenPanel, getEffectiveCredits, isTrackUnlocked, isVehicleUnlocked, saveSettings, saveCareer,
@@ -32,14 +32,14 @@ function trackCard(id: TrackId) {
 export interface Selection {
   id: TrackId
   mode: Mode
-  vehicle: VehicleId
+  vehicle: GarageId
 }
 
 export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
-  preview: (vehicle: VehicleId) => void, start: (selection: Selection) => void) {
+  preview: (vehicle: GarageId) => void, start: (selection: Selection) => void) {
   let vehicle = career.selectedVehicleId
-  const garage = Object.keys(vehicles) as VehicleId[]
-  const unlocked = (id: VehicleId) => isVehicleUnlocked(settings,career,id)
+  const garage = Object.keys(vehicles) as GarageId[]
+  const unlocked = (id: GarageId) => isVehicleUnlocked(settings,career,id)
   let selected: TrackId = 'mixedRally'
   let mode: Mode = 'race'
   const available = (id: TrackId) => isTrackUnlocked(settings, career, id)
@@ -134,7 +134,7 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
     if (!unlocked(vehicle)) vehicle = career.selectedVehicleId
     const options = garage.filter(unlocked)
     vehicle = options[(options.indexOf(vehicle)+direction+options.length)%options.length]!
-    el('#vehicle').textContent = vehicle === 'asti' ? "Asti Stradale ’89" : vehicle
+    el('#vehicle').textContent = vehicleName(vehicle)
     el('#prev').hidden = el('#next').hidden = options.length === 1
     preview(vehicle)
   }

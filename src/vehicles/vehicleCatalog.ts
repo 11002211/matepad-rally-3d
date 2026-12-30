@@ -1,7 +1,8 @@
+import { specialStage } from './specialStages'
 import { rearMudflaps } from './vehicleDetail'
 import { Box3, Group, Matrix4, type Material, Mesh, Object3D, Vector3 } from 'three'
 import { models } from '../config/assets'
-import { vehicles, type VehicleId } from '../config/economy'
+import { chassis, vehicles, type GarageId, type VehicleId } from '../config/economy'
 import type { AssetLoader } from '../engine/assetLoader'
 import { finishMaterial } from './vehicleMaterials'
 
@@ -130,9 +131,16 @@ export async function loadCatalog(loader: AssetLoader) {
   if (parts.length) templates.set('asti', normalize(parts, Math.PI / 2, 'asti'))
   const fallback = templates.get('compact') ?? templates.values().next().value
   if (!fallback) throw new Error('No usable vehicles in catalog')
-  return (id: VehicleId, mutable = false) => {
-    const car = (templates.get(id) ?? fallback).clone()
+  const specials={
+    comet:specialStage(templates.get('sport') ?? fallback,false),
+    summit:specialStage(templates.get('offroad') ?? fallback,true),
+  }
+  return (entry: GarageId, mutable = false) => {
+    const id=chassis(entry)
+    const template=entry==='comet'||entry==='summit' ? specials[entry] : templates.get(id)
+    const car = (template ?? fallback).clone()
     car.name = id
+    car.userData.entryId=entry
     // Only the driving instance needs private writable geometry.
     if (mutable) car.getObjectByName('chassis')!.traverse(node => {
       if (node instanceof Mesh) node.geometry = node.geometry.clone()

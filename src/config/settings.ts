@@ -1,10 +1,11 @@
-import { vehicles, type VehicleId } from './economy'
+import { entries as vehicles, type GarageId } from './economy'
 import { modes, tracks, trackIds, type Mode, type TrackId, type Weather } from './modes'
 
 export type Profile = 'balanced60' | 'high120'
 type Quality = 'off' | 'low' | 'medium' | 'high'
 export interface Settings {
   graphics: {
+    pcMode: boolean
     profile: Profile
     minDpr: number
     maxDpr: number
@@ -16,6 +17,10 @@ export interface Settings {
   controls: { sensitivity: number; maxWheelAngleDeg: number; deadzone: number }
   gameplay: {
     difficulty: 'competitive' | 'pro' | 'legend'
+    speedLines: boolean
+    ghostCar: boolean
+    rivalMarkers: boolean
+    haptics: boolean
     cameraFov: number
     shakeIntensity: number
   }
@@ -25,8 +30,8 @@ export interface Settings {
 
 export interface Career {
   credits: number
-  ownedVehicles: VehicleId[]
-  selectedVehicleId: VehicleId
+  ownedVehicles: GarageId[]
+  selectedVehicleId: GarageId
   unlockedTracks: TrackId[]
 }
 
@@ -72,6 +77,7 @@ export function loadSettings(): Settings {
   const minDpr = bounded(gfx.minDpr, 0.75, 0.75, 1)
   return {
     graphics: {
+      pcMode: gfx.pcMode===true,
       profile: choice(gfx.profile, 'balanced60', 'high120'),
       minDpr, maxDpr: bounded(gfx.maxDpr, 1, minDpr, 1),
       shadows: choice(gfx.shadows, 'medium', 'off', 'low', 'high'),
@@ -86,6 +92,10 @@ export function loadSettings(): Settings {
     },
     gameplay: {
       difficulty: choice(gameplay.difficulty, 'competitive', 'pro', 'legend'),
+      speedLines: gameplay.speedLines!==false,
+      ghostCar: gameplay.ghostCar!==false,
+      rivalMarkers: gameplay.rivalMarkers!==false,
+      haptics: gameplay.haptics!==false,
       cameraFov: bounded(gameplay.cameraFov, 65, 40, 100),
       shakeIntensity: bounded(gameplay.shakeIntensity, 0.35),
     },
@@ -103,11 +113,11 @@ export function saveSettings(settings: Settings) {
 
 export function loadCareer(): Career {
   const data = read(careerKey)
-  const ownedVehicles = (Object.keys(vehicles) as VehicleId[]).filter(id =>
+  const ownedVehicles = (Object.keys(vehicles) as GarageId[]).filter(id =>
     !vehicles[id].price || (Array.isArray(data.ownedVehicles) && data.ownedVehicles.includes(id)))
   const unlockedTracks = trackIds.filter(id =>
     !tracks[id].price || (Array.isArray(data.unlockedTracks) && data.unlockedTracks.includes(id)))
-  const selected = data.selectedVehicleId as VehicleId
+  const selected = data.selectedVehicleId as GarageId
   return {
     credits: Math.floor(bounded(data.credits, 0, 0, Number.MAX_SAFE_INTEGER)),
     ownedVehicles, unlockedTracks,
@@ -124,7 +134,7 @@ export function getEffectiveCredits(settings: Settings, career: Career) {
   return settings.testMode ? Infinity : career.credits
 }
 
-export function isVehicleUnlocked(settings: Settings, career: Career, id: VehicleId) {
+export function isVehicleUnlocked(settings: Settings, career: Career, id: GarageId) {
   return settings.testMode || career.ownedVehicles.includes(id)
 }
 
