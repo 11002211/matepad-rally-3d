@@ -4,16 +4,21 @@ import {
 } from 'three'
 import { surfaces } from '../config/assets'
 import type { AssetLoader } from '../engine/assetLoader'
+import type { TrackId } from '../config/modes'
 import { roadEdge, type Route } from './route'
 
-const layers = ['asphalt','concrete','grass','gravel','mud','sand','rock','snow']
-const sets = [surfaces.asphalt, surfaces.concrete, surfaces.grass, surfaces.gravel,
-  surfaces.ground, surfaces.sand, surfaces.rock, surfaces.snow]
+// Each resident array contains only this stage's material palette.
+const palettes = {
+  sunsetAsphaltMeadow: ['asphalt','gravel','grass','rock'],
+  rainyMudForest: ['gravel','ground','grass','rock'],
+  snowyMountain: ['snow','rock'],
+  mixedRally: ['asphalt','gravel','grass','snow'],
+} as const
 const size = 1024
 const stride = size * size * 4
 
 function arrayTexture(data: Uint8Array<ArrayBuffer>, srgb: boolean) {
-  const map = new DataArrayTexture(data, size, size, sets.length)
+  const map = new DataArrayTexture(data, size, size, data.length / stride)
   map.wrapS = map.wrapT = RepeatWrapping
   map.magFilter = LinearFilter
   map.minFilter = LinearMipMapLinearFilter
@@ -24,9 +29,10 @@ function arrayTexture(data: Uint8Array<ArrayBuffer>, srgb: boolean) {
   return map
 }
 
-// Two texture units for all eight sets. Copy roughness into normal alpha before
+// Two texture units per stage. Copy roughness into normal alpha before
 // upload. Canvas rows are flipped to match the loader's OpenGL convention.
-export async function loadTerrainMaps(loader: AssetLoader, progress: (percent: number) => void) {
+export async function loadTerrainMaps(loader: AssetLoader, progress: (percent: number) => void, id: TrackId) {
+  const sets = palettes[id].map(key => surfaces[key])
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
@@ -43,96 +49,166 @@ export async function loadTerrainMaps(loader: AssetLoader, progress: (percent: n
     colors.set(pixels(maps.map), i * stride)
     normals.set(pixels(maps.normalMap), i * stride)
     const rough = pixels(maps.roughnessMap)
-    progress(12+6*(i+1))
+    progress(12+Math.round(48*(i+1)/sets.length))
     for (let j = 0; j < stride; j += 4) normals[i*stride+j+3] = rough[j]!
   }
-  return { color: arrayTexture(colors, true), detail: arrayTexture(normals, false) }
+  return { id, color: arrayTexture(colors, true), detail: arrayTexture(normals, false) }
 }
 
 export type TerrainMaps = Awaited<ReturnType<typeof loadTerrainMaps>>
 
+// Layer, asphalt coverage, ice coverage, albedo scale. Mixed Rally reuses
+// gravel relief for soil and asphalt relief for the pale concrete apron.
+function layer(id: TrackId, name: string) {
+  const keys: readonly string[] = palettes[id]
+  let key = name
+  let scale = 1
+  if (name === 'ice') key = 'snow'
+  if (name === 'mud') {
+    key = keys.includes('ground') ? 'ground' : 'gravel'
+    if (key === 'gravel') scale = .38
+  }
+  if (name === 'rock' && !keys.includes('rock')) key = 'gravel'
+  if (name === 'sand') { key = 'gravel'; scale = 1.25 }
+  if (name === 'concrete') { key = 'asphalt'; scale = 1.65 }
+  const index = keys.indexOf(key)
+  if (index < 0) throw new Error(`Missing ${name} in ${id}`)
+  return `vec4(${index}.0, ${name==='asphalt' ? '1.' : '0.'}, ${name==='ice' ? '1.' : '0.'}, ${scale.toFixed(2)})`
+}
+
+const splat = `
+  varying vec4 ribbon; // planar world X/-Z, fractional band, signed cross-road metres
+  varying vec4 road;   // centreline metres, signed curvature, wetness, height below eye
+  uniform highp sampler2DArray colors;
+  uniform highp sampler2DArray details;
+
+  float hashCell(vec2 cell) {
+    vec3 p = fract(cell.xyx * vec3(.1031,.1030,.0973));
+    p += dot(p,p.yzx+33.33);
+    return fract((p.x+p.y)*p.z);
+  }
+  float field(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3.-2.*f);
+    return mix(mix(hashCell(i),hashCell(i+vec2(1,0)),f.x),
+               mix(hashCell(i+vec2(0,1)),hashCell(i+1.),f.x),f.y);
+  }
+  float luminanceHeight(vec3 c) {
+    return sqrt(max(dot(c,vec3(.25,.65,.10)),.0001));
+  }
+  // Narrow the overlap around the height crossing. Endpoints stay pure.
+  float coverage(float w, vec3 low, vec3 high) {
+    float h = clamp(luminanceHeight(high)-luminanceHeight(low),-.36,.36);
+    return smoothstep(.28,.72,w+.60*h);
+  }
+  float stripe(float distanceM, float halfWidth, float pixel) {
+    return (1.-smoothstep(halfWidth-pixel,halfWidth+pixel,abs(distanceM)))
+         * min(1.,halfWidth/pixel);
+  }
+`
+
 export function terrainSurface(route: Route, maps: TerrainMaps) {
-  const layout = route.layout
-  const sequence = layout.bands.map(b => b[1] === 'ice' ? 8 : layers.indexOf(b[1]))
-  sequence.push(sequence[0]!, sequence[0]!)
-  const material = new MeshStandardMaterial()
-  material.customProgramCacheKey = () => route.id
+  const { layout, id } = route
+  const seq = layout.bands.map(b => layer(id,b[1]))
+  seq.push(seq[0]!,seq[0]!)
+  const material = new MeshStandardMaterial({name:'Rally ribbon'})
+  material.customProgramCacheKey = () => 'ribbon-6-'+id
   material.onBeforeCompile = shader => {
     shader.uniforms.colors = { value: maps.color }
     shader.uniforms.details = { value: maps.detail }
     shader.vertexShader = `
       attribute vec2 sector;
+      attribute float aCurvature;
+      attribute float aWetness;
       varying vec4 ribbon;
-      varying float heightDelta;
+      varying vec4 road;
     ` + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
-      heightDelta = cameraPosition.y - position.y;
       ribbon = vec4(position.x, -position.z, sector);
+      road = vec4(uv.y, aCurvature, aWetness, cameraPosition.y-position.y);
     `)
-    shader.fragmentShader = `
-      varying vec4 ribbon;
-      varying float heightDelta;
-      uniform highp sampler2DArray colors;
-      uniform highp sampler2DArray details;
-      const float layers[${sequence.length}] = float[](${sequence.map(n => n+'.0').join(',')});
+    shader.fragmentShader = splat + `
+      const vec4 bands[${seq.length}] = vec4[](${seq.join(',')});
+      const vec4 verge = ${layer(id,layout.verge)};
+      const vec4 outer = ${layer(id,layout.outer)};
+      const vec4 cover = ${layer(id,id==='snowyMountain' ? 'snow' : 'grass')};
+      const vec4 stone = ${layer(id,'rock')};
     ` + shader.fragmentShader.replace('#include <map_fragment>', `
       float lateral = abs(ribbon.w);
-      float border = lateral + 0.13*sin(ribbon.x*2.3)*cos(ribbon.y*1.8);
-      int sectorIndex = int(floor(ribbon.z));
-      float a = layers[sectorIndex], b = layers[sectorIndex+1];
-      float blend = smoothstep(0., 1., fract(ribbon.z));
-      const float verge = ${layers.indexOf(layout.verge)}.0;
-      const float outer = ${layers.indexOf(layout.outer)}.0;
+      float macroField = field(ribbon.xy*.024);
+      float grain = field(ribbon.xy*1.72);
+      float border = lateral + (grain-.5)*.59 + (macroField-.5)*.34;
+      float hill = smoothstep(9.2,14.,border);
+      float steep = 1. - abs((vec4(normalize(vNormal),0.) * viewMatrix).y);
+      int bandIndex = int(floor(ribbon.z));
+      vec4 a = bands[bandIndex], b = bands[bandIndex+1];
+      float w = fract(ribbon.z);
       if (border > 6.6) {
         a = verge;
         b = outer;
-        blend = smoothstep(7.1, 8.5, border);
+        w = smoothstep(6.8,8.7,border);
+        if (border > 9.2) {
+          a = outer;
+          b = cover;
+          w = hill;
+          if (border > 14.) {
+            a = cover;
+            b = stone;
+            w = smoothstep(.015,.21,steep+.12*(macroField-.5))*smoothstep(14.,19.,border);
+          }
+        }
       }
-      float hill = smoothstep(9.5,14.,border);
-      float steep = 1. - abs((vec4(normalize(vNormal),0.) * viewMatrix).y);
-      float altitude = cameraPosition.y-heightDelta;
-      vec2 macroUV = mat2(.8,.6,-.6,.8)*ribbon.xy*.033+vec2(.37,.71);
-      float patchiness = texture(colors,vec3(macroUV*.31,4.)).r;
-      float stone = smoothstep(.025,.16,steep+.06*patchiness);
-      float frost = smoothstep(-38.,22.,altitude+patchiness*20.);
-      // Ice uses packed snow with a smoother, colder specular response.
-      float ice = mix(step(7.5,a),step(7.5,b),blend) * (1. - smoothstep(5.1,6.1,border));
-      a = min(7.,a);
-      b = min(7.,b);
-      vec2 st = ribbon.xy * 0.16 + .16*sin(macroUV.yx*2.);
-      vec3 albedo = mix(texture(colors,vec3(st,a)).rgb,texture(colors,vec3(st,b)).rgb,blend);
-      vec4 relief = mix(texture(details,vec3(st,a)),texture(details,vec3(st,b)),blend);
-      float edge = smoothstep(${roadEdge - .5}, ${roadEdge + .5}, border);
-      float shoulder = edge * (1. - step(6.6,border));
-      albedo = mix(albedo, texture(colors,vec3(st,verge)).rgb, shoulder);
-      relief = mix(relief, texture(details,vec3(st,verge)), shoulder);
-      const float bank = ${route.id==='snowyMountain' ? '7.' : '2.'};
-      const float soil = ${route.id==='snowyMountain' ? '6.' : '4.'};
-      float cover = bank==7. ? .58+.42*frost : smoothstep(.02,.22,patchiness+.05*frost);
-      vec3 ground = mix(texture(colors,vec3(macroUV,soil)).rgb,
-        texture(colors,vec3(macroUV,bank)).rgb,cover);
-      ground = mix(ground,texture(colors,vec3(macroUV,6.)).rgb,stone);
-      vec3 fine = texture(colors,vec3(st,bank)).rgb;
-      vec3 macroColor = mix(texture(colors,vec3(macroUV,a)).rgb,
-        texture(colors,vec3(macroUV,b)).rgb,blend);
-      macroColor = mix(macroColor,texture(colors,vec3(macroUV,verge)).rgb,shoulder);
-      albedo = mix(mix(albedo,macroColor,.31),mix(ground,fine,.28),hill);
-      relief = mix(relief,texture(details,vec3(st,bank)),hill);
-      relief.rg = mix(relief.rg,vec2(.5),hill*.55);
-      relief.rg = mix(relief.rg,vec2(.5),ice*.9);
-      relief.a = mix(relief.a,.13,ice);
-      albedo *= mix(vec3(1.),vec3(.38,.59,.78),ice);
-      float wear = 1. - smoothstep(0.12,0.47,abs(abs(lateral-2.45)-0.82));
-      float wet = ${route.id === 'rainyMudForest' ? '0.52' : '0.0'};
-      diffuseColor.rgb *= albedo * (1.0-0.095*wear-0.44*wet);
+      // Explicit gradients preserve mip selection across nonuniform layer choices.
+      vec2 st = ribbon.xy*.16 + vec2(.52,.27)*macroField;
+      vec2 dx = dFdx(st), dy = dFdy(st);
+      vec3 albedo = textureGrad(colors,vec3(st,a.x),dx,dy).rgb*a.w;
+      vec4 relief = textureGrad(details,vec3(st,a.x),dx,dy);
+      vec2 mask = a.yz;
+      if (a.x == b.x) {
+        // Ice, compacted mud and concrete can share a layer with the
+        // previous sector. Reuse both samples when only the finish differs.
+        float weight = smoothstep(.28,.72,w);
+        albedo *= mix(1.,b.w/a.w,weight);
+        mask = mix(mask,b.yz,weight);
+      } else if (w > 0.) {
+        vec3 top = textureGrad(colors,vec3(st,b.x),dx,dy).rgb*b.w;
+        float weight = coverage(w,albedo,top);
+        albedo = mix(albedo,top,weight);
+        relief = mix(relief,textureGrad(details,vec3(st,b.x),dx,dy),weight);
+        mask = mix(mask,b.yz,weight);
+      }
+      if (border > ${roadEdge-.65} && border <= 6.6) {
+        vec3 shoulder = textureGrad(colors,vec3(st,verge.x),dx,dy).rgb;
+        float edge = coverage(smoothstep(${roadEdge-.65},${roadEdge+.65},border),albedo,shoulder);
+        albedo = mix(albedo,shoulder,edge);
+        relief = mix(relief,textureGrad(details,vec3(st,verge.x),dx,dy),edge);
+        mask *= 1.-edge;
+      }
+      albedo *= 1.+(macroField-.5)*mix(vec3(.12),vec3(.63,.49,.32),hill);
+      relief.rg = mix(relief.rg,vec2(.5),hill*.55+mask.y*.9);
+      relief.a = mix(relief.a,.13,mask.y);
+      albedo *= mix(vec3(1.),vec3(.38,.59,.78),mask.y);
+
+      float px = max(.008,.65*fwidth(ribbon.w));
+      float py = max(.015,.65*fwidth(road.x));
+      float apex = clamp(road.y*${id==='mixedRally' ? '212.' : '116.'},-1.,1.);
+      float line = abs(ribbon.w-3.45*apex);
+      float wear = (1.-smoothstep(.07,.58,abs(line-.81)))*(.10+.10*abs(apex));
+      wear += .045*(1.-smoothstep(.55,1.64,line));
+      float dash = stripe(fract(road.x/${(route.length/Math.round(route.length/9)).toFixed(6)})*9.-4.5,1.52,py);
+      float marking = stripe(lateral-5.08,.081,px) + stripe(lateral,.064,px)*dash;
+      float chalk = .57 * marking * smoothstep(.13,.81,grain*.7+luminanceHeight(albedo)*.6);
+      albedo = mix(albedo*(1.-wear*mask.x),vec3(.76,.73,.64),chalk*mask.x);
+      float wet = clamp(${id==='rainyMudForest' ? '.42' : '0.'} + road.z*(.74+.18*grain),0.,1.);
+      diffuseColor.rgb *= albedo*(1.-.46*wet);
     `).replace('#include <roughnessmap_fragment>', `
-      float roughnessFactor = clamp(relief.a * (1.0-wet) - wear*0.06,0.12,1.0);
+      float roughnessFactor = clamp(mix(relief.a-.21*wear*mask.x,.115,wet),.11,1.);
     `).replace('#include <normal_fragment_maps>', `
       vec2 slope = relief.rg * 2.0 - 1.0;
-      normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x,0.,-slope.y) * 0.72);
+      normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x,0.,-slope.y) * (.72-.46*wet));
     `).replace('#include <fog_fragment>', `
       #ifdef USE_FOG
-        float haze = fogDensity * vFogDepth * (1. + .48*smoothstep(-8.,21.,heightDelta));
+        float haze = fogDensity * vFogDepth * (1. + .48*smoothstep(-8.,21.,road.w));
         gl_FragColor.rgb = mix(gl_FragColor.rgb,fogColor,1.-exp(-haze*haze));
       #endif
     `)

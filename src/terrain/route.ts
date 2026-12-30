@@ -96,6 +96,13 @@ export class Route {
     this.rows.push(this.rows[0]!)
   }
 
+  // Signed inverse radius over a 12 m chord. Positive bends toward +d.
+  curvature(i: number) {
+    const a = this.rows[(i+this.count-2)%this.count]!
+    const b = this.rows[(i+2)%this.count]!
+    return (a.tz*b.tx-a.tx*b.tz)*this.count/(4*this.length)
+  }
+
   band(t: number) {
     const bands = this.layout.bands
     for (let i = 1; i <= bands.length; i++) {

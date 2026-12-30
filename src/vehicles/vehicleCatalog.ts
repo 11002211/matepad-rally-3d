@@ -1,4 +1,4 @@
-import { Box3, Group, Matrix4, Mesh, Object3D, Vector3 } from 'three'
+import { Box3, Group, Matrix4, type Material, Mesh, Object3D, Vector3 } from 'three'
 import { models } from '../config/assets'
 import { vehicles, type VehicleId } from '../config/economy'
 import type { AssetLoader } from '../engine/assetLoader'
@@ -41,7 +41,9 @@ function normalize(parts: Part[], heading: number, id: VehicleId) {
     geometry.computeBoundingBox()
     bounds.union(geometry.boundingBox!)
     const src = source.material
-    const mesh = new Mesh(geometry, Array.isArray(src) ? src.map(finishMaterial) : finishMaterial(src))
+    const finish = (m: Material) =>
+      finishMaterial(m,source.name,!!part.wheel)
+    const mesh = new Mesh(geometry, Array.isArray(src) ? src.map(finish) : finish(src))
     mesh.name = source.name
     mesh.castShadow = mesh.receiveShadow = true
     part.mesh = mesh

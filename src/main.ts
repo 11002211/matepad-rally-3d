@@ -77,7 +77,12 @@ async function launch(selection: Selection) {
   let sound: ReturnType<typeof audioEngine>
   try { sound=audioEngine(settings,selection.id) } catch { console.warn('Audio unavailable') }
   try {
-    terrain ??= await loadTerrainMaps(loader,boot.progress)
+    if (terrain?.id !== selection.id) {
+      terrain?.color.dispose()
+      terrain?.detail.dispose()
+      terrain = undefined
+      terrain = await loadTerrainMaps(loader,boot.progress,selection.id)
+    }
     boot.progress(65)
     const environment = await loader.loadEnvironment(tracks[selection.id].hdri)
     boot.progress(85)
@@ -118,6 +123,7 @@ function session(
   const lights = vehicleLights(world,car)
   world.add(track.group,marks.group,model,rig.camera,effects.points)
 
+  track.landmarks.signals(race ? 3 : 0)
   let paused=false, count=4
   const hud = mountHud(car,selection.mode,() => {
     if (paused || race?.finished) return
@@ -141,11 +147,16 @@ function session(
 
   function step(dt: number) {
     if (paused || document.hidden || race?.complete) return
+    if (!race?.finished) {
+      track.puddles.time.value += dt
+      updateWind(track.group,track.puddles.time.value)
+    }
     if (race) {
       race.time+=dt
       const next=Math.max(0,Math.ceil(-race.time))
       if (next!==count) {
         count=next
+        track.landmarks.signals(count)
         sound?.cue(count ? 485 : 970,count ? .13 : .39)
       }
       if (race.time<0) {
@@ -174,8 +185,6 @@ function session(
     for (let i=0;i<coatings.length;i++) coatings[i]!.update(dt)
     effects.update(dt)
     rig.update(dt)
-    track.puddles.time.value += dt
-    updateWind(track.group,track.puddles.time.value)
   }
 
   function pose() {

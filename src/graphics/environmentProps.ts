@@ -11,11 +11,11 @@ export function updateWind(group: Group, seconds: number) {
   if (clock) clock.value = seconds
 }
 
-function foliageMaterial(group: Group) {
-  const clock = { value: 0 }
+export function foliageMaterial(group: Group, cloth=false) {
+  const clock = windClocks.get(group) ?? { value: 0 }
   windClocks.set(group,clock)
   const material = new MeshLambertMaterial({flatShading:true})
-  material.customProgramCacheKey = () => 'rally-foliage-v1'
+  material.customProgramCacheKey = () => cloth ? 'rally-flags-v1' : 'rally-foliage-v1'
   material.onBeforeCompile = shader => {
     const chunk = '#include <begin_vertex>'
     if (!shader.vertexShader.includes(chunk) || shader.uniforms.uTime) return
@@ -27,7 +27,12 @@ function foliageMaterial(group: Group) {
         float swayAmp = mix(0.36, 0.046, smoothstep(0.2, 1.2, length(instanceMatrix[0].xyz)));
         float sway = sin(uTime * 1.6 + instPos.x * 0.25 + instPos.z * 0.19)
                      * max(0.0, position.y) * swayAmp;
-        transformed.x += sway;
+        ${cloth ? `
+          float ripple = sin(6.2*uTime + instPos.z*.38 - uv.x*8.4 + uv.y*.58);
+          float freeEdge = uv.x * max(0.,position.y);
+          transformed.z += uv.x*sway*2.2 + freeEdge*ripple*.105;
+          transformed.y += freeEdge*.024*ripple;
+        ` : 'transformed.x += sway;'}
       #endif
     `)
   }
@@ -145,16 +150,6 @@ export function environmentProps(route: Route, group: Group, density=1) {
       y = (y+ay)/2
       for (const h of [.65,1.23]) piece(box,h,len/Math.cos(slope),.15,.09,0xa97849,yaw-Math.PI/2,slope)
     }
-  }
-  for (const side of [-1,1]) {
-    anchor(0,side*11.2)
-    piece(box,3,.76,6.2,.8,0x202531)
-    piece(box,4,.8,.5,.84,0xe23f24)
-  }
-  anchor(0,0)
-  piece(box,6,23.3,1.45,.85,0x222631)
-  for (let i=0;i<32;i++) for (let j=0;j<2;j++) {
-    piece(box,5.68+j*.64,.65,.64,.88,(i+j)%2 ? 0xfffafa : 0x181e24,yaw,0,(i-15.5)*.65)
   }
   for (const batch of batches.values()) for (const [geometry,data] of batch) {
     const foliage = geometry===leaves || geometry===cone || geometry===tuft
