@@ -1,3 +1,5 @@
+import { Leaderboards } from '../game/leaderboards'
+import { clock } from './raceResults'
 import { garageModal } from './garageModal'
 import { addSettings } from './settingsModal'
 import { entries as vehicles, vehicleName, type GarageId } from '../config/economy'
@@ -24,7 +26,7 @@ function trackCard(id: TrackId) {
       <circle r="5.5" fill="var(--accent)" stroke="white" stroke-width="2" />
     </svg>
     <span class="access"></span>
-    <strong>${track.label}</strong>
+    <strong>${track.label}</strong><small class="track-pb" hidden></small>
     <span class="badges">${visible.map(s => `<span>${s}</span>`).join('')}</span>
   </button>`
 }
@@ -162,6 +164,13 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
     const credits = getEffectiveCredits(settings, career)
     el('#credits').textContent = credits.toLocaleString('en-US')
     test.hidden = !settings.testMode
+    for (const card of cards) {
+      const best=new Leaderboards(card.dataset.track!,settings.testMode).best()
+      const record=card.querySelector<HTMLElement>('.track-pb')!
+      record.hidden=!best
+      if (best) record.textContent=(settings.testMode?'TEST':'PB')+'  '+clock(best.time)+' · '+best.vehicle
+    }
+    el('.brand').classList.toggle('desktop',settings.graphics.pcMode)
     for (const button of profiles) {
       button.setAttribute('aria-pressed', String(button.dataset.profile === settings.graphics.profile))
     }

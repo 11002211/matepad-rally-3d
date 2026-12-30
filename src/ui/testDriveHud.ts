@@ -16,6 +16,7 @@ export function mountHud(car: CarPhysics, mode: Mode, resetCar: () => void,
   camera: () => void, exit: () => void) {
   const hud = document.createElement('section')
   hud.id = 'drive'
+  hud.classList.toggle('pc',car.settings.graphics.pcMode)
   const pedal = (key: keyof typeof labels) =>
     `<button data-control="${key}" aria-label="${key}">${labels[key]}</button>`
   hud.innerHTML = `
@@ -74,6 +75,12 @@ export function mountHud(car: CarPhysics, mode: Mode, resetCar: () => void,
   document.addEventListener('visibilitychange',clear,options)
   window.addEventListener('keydown',event => {
     if (event.altKey || event.metaKey || event.ctrlKey) return
+    if (hud.hidden || hud.inert) return
+    if (!event.repeat && event.code==='KeyP') {
+      hud.querySelector<HTMLButtonElement>('.pause-button')?.click()
+      return
+    }
+    if (hud.classList.contains('paused')) return
     if (keys[event.code]) {
       event.preventDefault()
       if (!event.repeat) {
@@ -81,6 +88,7 @@ export function mountHud(car: CarPhysics, mode: Mode, resetCar: () => void,
         sync()
       }
     } else if (!event.repeat) {
+      if (event.code==='KeyH') hud.classList.toggle('clean')
       if (event.code === 'KeyR') reset()
       if (event.code === 'KeyC') camera()
       if (event.code === 'Escape') exit()

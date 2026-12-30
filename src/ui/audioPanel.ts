@@ -17,22 +17,31 @@ export function volumeSliders(host:HTMLElement, s:Settings) {
   }
 }
 
-export function driveAudio(s:Settings,pause:(value:boolean)=>void) {
+export function driveAudio(s:Settings,pause:(value:boolean)=>void, inspect:()=>void) {
   const bar=document.querySelector('.drive-bar')!
   const sound=document.createElement('button'), stop=document.createElement('button')
   const panel=document.createElement('div')
   panel.className='sound-panel'
   panel.hidden=true
   sound.textContent='Audio'
+  stop.className='pause-button'
   stop.textContent='Pause'
   volumeSliders(panel,s)
-  bar.append(sound,stop,panel)
+  const look=document.createElement('button')
+  look.className='inspect'
+  look.textContent='Inspect Car'
+  look.hidden=true
+  look.onclick=inspect
+  bar.append(sound,look,stop,panel)
   sound.onclick=()=>{ panel.hidden=!panel.hidden }
   let paused=false
   stop.onclick=()=>{
     paused=!paused
+    look.hidden=!paused
+    panel.hidden=true
     stop.textContent=paused?'Resume':'Pause'
     document.querySelector('#drive')!.classList.toggle('paused',paused)
     pause(paused)
   }
+  return ()=>{ if (paused) stop.click() }
 }

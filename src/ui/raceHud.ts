@@ -1,17 +1,61 @@
-import type { RaceManager } from '../game/raceManager'
+import { Vector3, type PerspectiveCamera } from 'three'
+import type { RaceFeedback } from '../game/raceFeedback'
 import { defaultRace } from '../config/modes'
 import { clock, raceResults } from './raceResults'
 import './race.css'
 
-export function raceHud(race:RaceManager,again:()=>void,exit:()=>void) {
+export function raceHud(feedback:RaceFeedback,camera:PerspectiveCamera,again:()=>void,exit:()=>void) {
+  const {race}=feedback
   const host=document.querySelector<HTMLElement>('#drive')!
   const lap=host.querySelector('#lap')!
   const board=document.createElement('aside')
   board.className='timing'
-  board.innerHTML='<b></b><span></span><canvas width="300" height="200"></canvas>'
+  board.innerHTML='<b></b><em></em><span></span><canvas width="300" height="200"></canvas>'
   const signal=document.createElement('strong')
   signal.className='signal'
-  host.append(board,signal)
+  const delta=document.createElement('output')
+  delta.className='sector-delta'
+  delta.hidden=true
+  host.append(board,signal,delta)
+  const gap=board.querySelector('em')!
+  const point=new Vector3()
+  const car=race.player.car
+  const typed=typeof CSSTranslate!=='undefined' && typeof CSSTransformValue!=='undefined' &&
+    'attributeStyleMap' in host
+  const pips=race.entries.slice(1,6).map(entry=>{
+    const node=document.createElement('i')
+    node.hidden=true
+    node.className='rival-pip'
+    host.append(node)
+    const x=typed ? CSS.px(0) : null, y=typed ? CSS.px(0) : null
+    const transform=x && y ? new CSSTransformValue([new CSSTranslate(x,y,CSS.px(0))]) : null
+    return {node,entry,x,y,transform}
+  })
+  // Called just after the camera matrix has been rendered. Typed OM reuses
+  // the translation objects. Older WebViews use the HUD timer instead.
+  function project() {
+    const s=Math.sin(car.yaw), c=Math.cos(car.yaw)
+    const enabled=car.settings.gameplay.rivalMarkers && !host.hidden && !host.classList.contains('paused')
+    for (let i=0;i<pips.length;i++) {
+      const pip=pips[i]!, other=pip.entry.car
+      const dx=other.x-car.x, dy=other.y-car.y, dz=other.z-car.z
+      let visible=enabled && other.model.visible && dx*s+dz*c>0 && dx*dx+dy*dy+dz*dz<65*65
+      if (visible) {
+        point.set(other.x,other.y+2.38,other.z).applyMatrix4(camera.matrixWorldInverse)
+        visible=point.z < -camera.near
+        point.applyMatrix4(camera.projectionMatrix)
+        visible=visible && point.z<1 && point.z>=-1 && Math.abs(point.x)<.98 && Math.abs(point.y)<.97
+      }
+      if (pip.node.hidden===visible) pip.node.hidden=!visible
+      if (!visible) continue
+      const x=Math.round((point.x+1)*innerWidth*.5), y=Math.round((1-point.y)*innerHeight*.5)
+      if (pip.transform) {
+        pip.x!.value=x
+        pip.y!.value=y
+        pip.node.attributeStyleMap.set('transform',pip.transform)
+      } else pip.node.style.transform='translate3d('+x+'px,'+y+'px,0)'
+    }
+  }
   const rank=board.querySelector('b')!, timing=board.querySelector('span')!
   const ctx=board.querySelector('canvas')!.getContext('2d')!
   const route=race.player.car.track.route
@@ -28,7 +72,7 @@ export function raceHud(race:RaceManager,again:()=>void,exit:()=>void) {
   const line=new Path2D()
   for (const r of route.rows) line.lineTo(x(r.x),y(r.z))
   line.closePath()
-  const results=raceResults(race,again,exit)
+  const results=raceResults(feedback,again,exit)
   function refresh() {
     if (host.classList.contains("paused")) return
     if (race.finished) {
@@ -38,9 +82,21 @@ export function raceHud(race:RaceManager,again:()=>void,exit:()=>void) {
       return
     }
     const p=race.player
+    if (!typed) project()
+    gap.textContent=feedback.gap()
+    for (const pip of pips) {
+      const rank=String(race.order.indexOf(pip.entry)+1)
+      if (pip.node.textContent!==rank) pip.node.textContent=rank
+    }
+    const change=feedback.delta
+    delta.hidden=race.time>=feedback.expires || !Number.isFinite(change)
+    if (!delta.hidden) {
+      delta.classList.toggle('slower',change>0)
+      delta.textContent='S'+feedback.sector+'   '+(change>0?'+':'−')+Math.abs(change).toFixed(2)+'s'
+    }
     lap.textContent=`Lap ${p.laps+1}/${defaultRace.laps}`
     rank.textContent=`P${race.position} / ${race.entries.length}`
-    timing.textContent='LAP   '+clock(p.next?race.time-p.start:0)+'\nBEST  '+clock(p.best)
+    timing.textContent=(p.valid?'LAP   ':'RESET ')+clock(p.next?race.time-p.start:0)+'\nBEST  '+clock(p.best)
     signal.textContent=race.time<0?String(Math.ceil(-race.time)):race.time<.86?'GO!':race.wrong>.7?'WRONG WAY':''
     ctx.clearRect(0,0,300,200)
     ctx.lineWidth=6
@@ -73,5 +129,8 @@ export function raceHud(race:RaceManager,again:()=>void,exit:()=>void) {
   }
   refresh()
   const timer=window.setInterval(refresh,90)
-  return ()=>{ clearInterval(timer); results.box.remove() }
+  return {
+    project:typed ? project : undefined,
+    dispose() { clearInterval(timer); results.box.remove() },
+  }
 }

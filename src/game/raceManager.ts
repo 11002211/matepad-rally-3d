@@ -3,11 +3,28 @@ import { podiumCredits } from '../config/economy'
 import { saveCareer, type Career } from '../config/settings'
 import type { CarPhysics } from '../physics/carPhysics'
 
-const gates = 12
+export const gates = 12
+const bins=512
 class Entry {
   distance: number
   previous: number
   next = 0
+  crossing = 0
+  valid = true
+  lastValid = false
+  recovered = false
+  private readonly passage = new Float64Array(defaultRace.laps*bins+1).fill(-1)
+  // Retrieve the instant this car covered another entry's distance. Between
+  // two stamps, interpolate through the current partial interval as well.
+  gapTo(distance:number,time:number) {
+    const index=Math.floor(distance*bins)
+    const from=this.passage[index] ?? -1
+    if (from<0) return Math.max(0,this.distance-distance)*this.car.track.route.length/Math.max(8,this.car.speed)
+    const next=this.passage[index+1] ?? -1
+    const end=next<0 ? this.distance*bins : index+1
+    const duration=(next<0 ? time : next)-from
+    return Math.max(0,time-from-duration*(distance*bins-index)/Math.max(.000001,end-index))
+  }
   laps = 0
   start = 0
   best = Infinity
@@ -22,18 +39,28 @@ class Entry {
     const delta=diff-Math.round(diff)
     this.previous=p
     // Discontinuous changes cannot validate a checkpoint.
-    if (Math.abs(delta)*this.car.track.route.length>4) return
+    if (Math.abs(delta)*this.car.track.route.length>4) {
+      this.valid=false
+      this.recovered=true
+      return
+    }
     const before=this.distance
     this.distance+=delta
+    const bin=Math.floor(before*bins)+1
+    if (bin>=0 && this.distance*bins>=bin && this.passage[bin]!<0)
+      this.passage[bin]=time-dt*(this.distance-bin/bins)/delta
     const gate=this.next/gates
     if (before>=gate || this.distance<gate) return
     const crossing=time-dt*(this.distance-gate)/delta
+    this.crossing=crossing
     if (this.next%gates===0) {
       if (this.next>0) {
-        this.best=Math.min(this.best,crossing-this.start)
+        this.lastValid=this.valid
+        if (this.valid) this.best=Math.min(this.best,crossing-this.start)
         this.laps++
         if (this.laps===defaultRace.laps) this.finish=crossing
       }
+      this.valid=true
       this.start=crossing
     }
     this.next++
@@ -76,6 +103,8 @@ export class RaceManager {
       if (free) break
       if (attempt===6) return
     }
+    a.valid=false
+    a.recovered=true
     a.car.reset(row,lane,false)
     const delta=a.car.center.progress-a.previous
     a.distance+=delta-Math.round(delta)

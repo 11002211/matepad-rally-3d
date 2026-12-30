@@ -31,3 +31,49 @@
 .paused .drive-bar { position:relative }
 #drive .sound-panel { max-height:70dvh; overflow-y:auto; touch-action:pan-y }
 #drive .sound-panel label { touch-action:pan-y }
+.timing em { display:block; font:bold .78em/1.8 monospace; color:#ffbb89; white-space:pre }
+.sector-delta {
+  position:fixed; top:15%; left:50%; transform:translateX(-50%); border-radius:3em;
+  padding:.55em 1em; white-space:pre; background:#05271ef2; color:#7afac7;
+  border:1px solid currentColor; font:bold 1.06em monospace
+}
+.sector-delta.slower { background:#391018f2; color:#ff9c9c }
+.rival-pip {
+  position:fixed; inset:0 auto auto 0; margin:-24px 0 0 -11px; width:22px; height:22px;
+  display:grid; place-items:center; background:#101a28eb; border:1px solid #d2f7ffab;
+  border-radius:50%; font:bold italic 13px/1 system-ui; color:white; will-change:transform
+}
+.rival-pip::after {
+  content:""; position:absolute; bottom:-5px; border-top:5px solid #a1e5ff;
+  border-inline:4px solid transparent
+}
+#drive.paused :is(.rival-pip,.timing,.sector-delta) { visibility:hidden }
+#drive .inspect { color:#15151b; background:#ffa470; font-weight:900 }
+#drive.clean:not(.paused) > :not(canvas) { visibility:hidden; pointer-events:none }
+#drive.clean:not(.paused) button { pointer-events:none }
+.race-cover article { width:min(96vw,69em); margin:auto }
+.classify { display:grid; grid-template-columns:1.15fr 1fr; gap:1.7em; align-items:start }
+.local-times { padding:1.15em; border-radius:.7em; background:#080e1988; font-size:.92em }
+.local-times p { color:#98b4c8; font-size:.9em; margin-bottom:0 }
+.track-pb { font-size:.76em; color:#9cf8d4; text-shadow:0 1px 4px black }
+.brand.desktop::after { content:'PC'; background:#ff682c; padding:.3em .55em; border-radius:.4em; font-size:.58em }
+#panel .pc-note { font-size:.82em; color:#b3bbcb; margin:.3em 0 }
+@media(max-width:950px) {
+  .classify { grid-template-columns:1fr; gap:1em }
+  .race-cover article { width:min(96vw,39em) }
+  .race-cover footer { position:sticky; bottom:0; padding:.5em; background:#121a26f5 }
+}
+@media(max-width:530px) {
+  .race-cover article { font-size:12px }
+  .race-cover td { padding:.47em .21em }
+  .local-times { padding:.6em }
+}
+@media(max-height:660px) { .card:has(.track-pb:not([hidden])) .badges { display:none } }
+@media (hover:hover) and (pointer:fine) {
+  #drive.pc :is(.pedals,.steering) { display:none }
+  #drive.pc .instruments { left:auto; right:0; transform:none }
+}
+@media(max-height:650px) {
+  #drive .timing { font-size:12px; padding:.45em .7em; top:4.8em }
+  #drive .timing canvas { width:95px }
+}

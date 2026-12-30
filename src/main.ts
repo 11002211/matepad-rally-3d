@@ -1,3 +1,8 @@
+import { pcScenery } from './graphics/pcScenery'
+import { RaceFeedback } from './game/raceFeedback'
+import { haptics } from './ui/haptics'
+import { inspectCamera } from './engine/inspectCamera'
+import { speedLines } from './graphics/speedLines'
 import { vehicleDirt } from './vehicles/vehicleDirt'
 import { updateWind } from './graphics/environmentProps'
 import { raceGrid } from './ai/raceGrid'
@@ -87,7 +92,7 @@ async function launch(selection: Selection) {
     const environment = await loader.loadEnvironment(tracks[selection.id].hdri)
     boot.progress(85)
     const gfx=settings.graphics
-    const density={auto:gfx.profile==='high120' ? .48 : .78,high:1,medium:.63,low:.3}[gfx.foliage]
+    const density={auto:gfx.pcMode ? 1 : gfx.profile==='high120' ? .48 : .78,high:1,medium:.63,low:.3}[gfx.foliage]
     drive = session(selection,catalog(selection.vehicle,true),new Track(selection.id,terrain,density),environment,sound)
     scene = drive.scene
     camera = drive.camera
@@ -107,6 +112,7 @@ function session(
   environment: Awaited<ReturnType<AssetLoader['loadEnvironment']>>,
   sound: ReturnType<typeof audioEngine>,
 ) {
+  if (settings.graphics.pcMode) pcScenery(track)
   const world = new Scene()
   const car = new CarPhysics(model,track,settings)
   const grid=selection.mode==='race' ? raceGrid(car,world,catalog) : undefined
@@ -134,16 +140,23 @@ function session(
     effects.reset()
     rig.update(0)
   },() => { if (!paused && !race?.finished) rig.toggle() },menu)
-  driveAudio(settings,value=>{
+  const feedback=race ? new RaceFeedback(race,selection.vehicle,catalog,world) : undefined
+  const pulse=haptics(settings)
+  const lines=speedLines()
+  const inspect=inspectCamera(car,rig,()=>resume())
+  const resume=driveAudio(settings,value=>{
     paused=value
     hud.clear()
+    if (value) pulse.cancel()
+    else inspect.close()
+    if (feedback) feedback.ghost.visible=settings.gameplay.ghostCar && !paused
     sound?.pause(value)
-  })
+  },inspect.open)
   function again() {
     menu()
     void launch(selection)
   }
-  const removeTiming=race ? raceHud(race,again,menu) : undefined
+  const timing=feedback ? raceHud(feedback,rig.camera,again,menu) : undefined
 
   function step(dt: number) {
     if (paused || document.hidden || race?.complete) return
@@ -156,10 +169,12 @@ function session(
       const next=Math.max(0,Math.ceil(-race.time))
       if (next!==count) {
         count=next
+        pulse.countdown(count)
         track.landmarks.signals(count)
         sound?.cue(count ? 485 : 970,count ? .13 : .39)
       }
       if (race.time<0) {
+        rig.update(dt)
         sound?.update(car,false,dt,0,false)
         return
       }
@@ -173,7 +188,10 @@ function session(
     grid?.step(dt)
     const laps=race?.player.laps
     race?.update(dt)
+    feedback?.update()
+    if (!finished) pulse.impact(car.impact,dt)
     if (race && race.player.laps!==laps) {
+      pulse.lap(race.finished)
       sound?.cue(race.finished ? 1320 : 790,race.finished ? .85 : .26)
       if (race.finished) {
         hud.clear()
@@ -188,16 +206,28 @@ function session(
   }
 
   function pose() {
-    if (document.hidden || paused || race?.finished) return
+    lines.update(car.speed,settings.gameplay.speedLines && !document.hidden && !paused && !race?.finished && !rig.cockpit)
+    if (document.hidden || race?.finished) return
+    if (inspect.active) {
+      inspect.update()
+      atmosphere.render()
+      return
+    }
+    if (paused) return
     for (let i=0;i<coatings.length;i++) coatings[i]!.apply()
     car.pose()
     grid?.pose()
     lights.update(hud.controls)
     atmosphere.render()
+    timing?.project?.()
   }
 
   function dispose() {
-    removeTiming?.()
+    inspect.close()
+    lines.dispose()
+    pulse.cancel()
+    timing?.dispose()
+    feedback?.ghost.dispose()
     sound?.dispose()
     hud.dispose()
     rig.dispose()
