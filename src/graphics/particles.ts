@@ -1,10 +1,11 @@
+import { damageFx } from '../vehicles/damageFx'
 import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Points, ShaderMaterial } from 'three'
 import type { CarPhysics } from '../physics/carPhysics'
 
 const capacity = 768
 const spray = 448
 
-export function particles(car: CarPhysics) {
+export function particles(car: CarPhysics, fleet: CarPhysics[]) {
   const rain = car.track.route.id==='rainyMudForest'
   const weather = rain || car.track.route.id==='snowyMountain'
   const count = weather ? capacity : spray
@@ -13,6 +14,7 @@ export function particles(car: CarPhysics) {
   const speeds = new Float32Array(count*3)
   const colors = new Float32Array(count*3)
   const sizes = new Float32Array(count)
+  const smoke = new Uint8Array(count)
   const life = new Float32Array(count)
   const alpha = new Float32Array(count)
   const tint = new Color()
@@ -53,7 +55,7 @@ export function particles(car: CarPhysics) {
   points.renderOrder = 4
   let cursor = 0, emission = 0
   function emit(x:number,y:number,z:number,color:number,size:number,lifetime:number,
-    vx:number,vy:number,vz:number) {
+    vx:number,vy:number,vz:number,isSmoke=false) {
     const i = cursor, k = i*3
     cursor = (cursor+1)%spray
     positions[k]=x
@@ -65,7 +67,9 @@ export function particles(car: CarPhysics) {
     tint.setHex(color).multiplyScalar(size<.07 ? 5 : 1).toArray(colors,k)
     sizes[i]=size
     life[i]=lifetime
+    smoke[i]=isSmoke ? 1 : 0
   }
+  const vents = fleet.map(vehicle => damageFx(vehicle,emit))
   const random = Math.random
   function sparks(car: CarPhysics) {
     if (car.impact>1) {
@@ -75,10 +79,11 @@ export function particles(car: CarPhysics) {
       }
     }
   }
-  function update(dt:number, cars?:CarPhysics[]) {
-    if (cars) {
-      for (let i=0;i<cars.length;i++) if (cars[i]!.model.visible) sparks(cars[i]!)
-    } else sparks(car)
+  function update(dt:number) {
+    for (let i=0;i<fleet.length;i++) {
+      if (fleet[i]!.model.visible) sparks(fleet[i]!)
+      vents[i]!(dt)
+    }
     emission += dt*Math.min(90,car.speed*3)
     if (emission>=1) {
       emission--
@@ -112,11 +117,15 @@ export function particles(car: CarPhysics) {
       } else if (life[i]!>0) {
         life[i]! -= dt
         const dust = sizes[i]!>.5
-        speeds[k+1]! -= dt*(dust ? 2 : 10)
+        if (smoke[i]) {
+          sizes[i]! += dt*.53
+          speeds[k]! *= 1-dt*2.3
+          speeds[k+2]! *= 1-dt*2.3
+        } else speeds[k+1]! -= dt*(dust ? 2 : 10)
         positions[k]! += speeds[k]!*dt
         positions[k+1]! += speeds[k+1]!*dt
         positions[k+2]! += speeds[k+2]!*dt
-        alpha[i]=Math.max(0,Math.min(1,life[i]!*4))*(dust ? .21 : .86)
+        alpha[i]=Math.max(0,Math.min(1,life[i]!*4))*(smoke[i] ? .31 : dust ? .21 : .86)
       }
     }
     pos.needsUpdate = rgb.needsUpdate = radius.needsUpdate = opacity.needsUpdate = true

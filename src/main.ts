@@ -1,3 +1,5 @@
+import { vehicleDirt } from './vehicles/vehicleDirt'
+import { updateWind } from './graphics/environmentProps'
 import { raceGrid } from './ai/raceGrid'
 import { RaceManager } from './game/raceManager'
 import { raceHud } from './ui/raceHud'
@@ -73,7 +75,7 @@ async function launch(selection: Selection) {
   root.inert = true
   boot.progress(12)
   let sound: ReturnType<typeof audioEngine>
-  try { sound=audioEngine(settings) } catch { console.warn('Audio unavailable') }
+  try { sound=audioEngine(settings,selection.id) } catch { console.warn('Audio unavailable') }
   try {
     terrain ??= await loadTerrainMaps(loader,boot.progress)
     boot.progress(65)
@@ -104,12 +106,15 @@ function session(
   const car = new CarPhysics(model,track,settings)
   const grid=selection.mode==='race' ? raceGrid(car,world,catalog) : undefined
   const race=grid ? new RaceManager(grid.cars,career) : undefined
+  // Capture driving materials before the cockpit camera caches the exterior.
+  const fleet = grid?.cars ?? [car]
+  const coatings = fleet.map(vehicleDirt)
   const rig = new CameraRig(car,settings.gameplay.cameraFov)
   const marks = new TireTracks()
   world.background = environment.sky
   world.environment = environment.ibl.texture
   const atmosphere = lightingAndAtmosphere(world,car,rig.camera,engine)
-  const effects = particles(car)
+  const effects = particles(car,fleet)
   const lights = vehicleLights(world,car)
   world.add(track.group,marks.group,model,rig.camera,effects.points)
 
@@ -118,6 +123,7 @@ function session(
     if (paused || race?.finished) return
     if (race) race.recover()
     else car.reset()
+    coatings[0]!.reset()
     marks.interrupt()
     effects.reset()
     rig.update(0)
@@ -165,13 +171,16 @@ function session(
     }
     if (finished) return
     sound?.update(car,hud.controls.gas,dt,car.impact,!!race?.finished)
-    effects.update(dt,grid?.cars)
+    for (let i=0;i<coatings.length;i++) coatings[i]!.update(dt)
+    effects.update(dt)
     rig.update(dt)
     track.puddles.time.value += dt
+    updateWind(track.group,track.puddles.time.value)
   }
 
   function pose() {
     if (document.hidden || paused || race?.finished) return
+    for (let i=0;i<coatings.length;i++) coatings[i]!.apply()
     car.pose()
     grid?.pose()
     lights.update(hud.controls)
@@ -183,6 +192,7 @@ function session(
     sound?.dispose()
     hud.dispose()
     rig.dispose()
+    for (const coating of coatings) coating.dispose()
     grid?.dispose()
     atmosphere.dispose()
     effects.dispose()

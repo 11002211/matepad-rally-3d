@@ -4,6 +4,36 @@ import {
 } from 'three'
 import { belt, crossHeight, Sample, type Route } from '../terrain/route'
 
+// One clock per stage, shared by every foliage batch and shader variant.
+const windClocks = new WeakMap<Group,{value:number}>()
+export function updateWind(group: Group, seconds: number) {
+  const clock = windClocks.get(group)
+  if (clock) clock.value = seconds
+}
+
+function foliageMaterial(group: Group) {
+  const clock = { value: 0 }
+  windClocks.set(group,clock)
+  const material = new MeshLambertMaterial({flatShading:true})
+  material.customProgramCacheKey = () => 'rally-foliage-v1'
+  material.onBeforeCompile = shader => {
+    const chunk = '#include <begin_vertex>'
+    if (!shader.vertexShader.includes(chunk) || shader.uniforms.uTime) return
+    shader.uniforms.uTime = clock
+    shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader.replace(chunk,`
+      #include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec3 instPos = instanceMatrix[3].xyz;
+        float swayAmp = mix(0.36, 0.046, smoothstep(0.2, 1.2, length(instanceMatrix[0].xyz)));
+        float sway = sin(uTime * 1.6 + instPos.x * 0.25 + instPos.z * 0.19)
+                     * max(0.0, position.y) * swayAmp;
+        transformed.x += sway;
+      #endif
+    `)
+  }
+  return material
+}
+
 // Counts are whole props. Split batches spatially so bends and distant sectors can be culled.
 const budgets = {
   sunsetAsphaltMeadow: [1800,8000,1200,520],
@@ -22,6 +52,8 @@ export function environmentProps(route: Route, group: Group, density=1) {
   tire.rotateX(Math.PI/2)
   const trunk = new CylinderGeometry(.33,.5,1,6)
   const material = new MeshLambertMaterial({flatShading:true})
+  const leaves = stone.clone()
+  const wind = foliageMaterial(group)
   const dummy = new Object3D(), tint = new Color(), sample = new Sample()
   let seed = trees
   const rand = () => (seed = Math.imul(seed,1664525)+1013904223 >>> 0)/4294967296
@@ -69,14 +101,14 @@ export function environmentProps(route: Route, group: Group, density=1) {
         piece(cone,h*.5,h*.52,h*.65,h*.52,rand()<.5 ? 0x153e36 : 0x235340,angle)
         piece(cone,h*.77,h*.38,h*.58,h*.38,snow ? 0xd1e1e6 : 0x38614b,angle)
       } else {
-        piece(stone,h*.68,h*.83,h*.82,h*.77,rand()<.5 ? 0x57742e : 0x355c34,angle)
-        piece(stone,h*.84,h*.58,h*.64,h*.56,rand()<.5 ? 0x82963a : 0x688837,angle,0,h*.18)
+        piece(leaves,h*.68,h*.83,h*.82,h*.77,rand()<.5 ? 0x57742e : 0x355c34,angle)
+        piece(leaves,h*.84,h*.58,h*.64,h*.56,rand()<.5 ? 0x82963a : 0x688837,angle,0,h*.18)
       }
     } else if (blade) {
       for (let j=-1;j<=1;j++) piece(tuft,.15*scale,.13,.49*scale,.16,
         snow ? 0xa29b80 : rand()<.5 ? 0xa49e49 : 0x688031,angle,j*.52)
     } else if (k<trees+grass+bushes) {
-      piece(stone,.36*scale,1.8*scale,1.4*scale,1.6*scale,snow ? 0x678581 : 0x486929,angle)
+      piece(leaves,.36*scale,1.8*scale,1.4*scale,1.6*scale,snow ? 0x678581 : 0x486929,angle)
     } else {
       piece(stone,.38*scale,3*scale,2*scale,2.4*scale,rand()<.5 ? 0x737172 : 0x918779,angle,rand()*.6)
     }
@@ -125,7 +157,8 @@ export function environmentProps(route: Route, group: Group, density=1) {
     piece(box,5.68+j*.64,.65,.64,.88,(i+j)%2 ? 0xfffafa : 0x181e24,yaw,0,(i-15.5)*.65)
   }
   for (const batch of batches.values()) for (const [geometry,data] of batch) {
-    const mesh = new InstancedMesh(geometry,material,data.length/17)
+    const foliage = geometry===leaves || geometry===cone || geometry===tuft
+    const mesh = new InstancedMesh(geometry,foliage ? wind : material,data.length/17)
     for (let i=0;i<mesh.count;i++) {
       mesh.setMatrixAt(i,dummy.matrix.fromArray(data,i*17))
       mesh.setColorAt(i,tint.setHex(data[i*17+16]!))
