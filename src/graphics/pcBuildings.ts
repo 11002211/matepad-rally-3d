@@ -71,6 +71,8 @@ export class Kit {
     this.part(g,0,y+h/3,0,hex)
   }
 
+  get vertexCount() { return this.position.length/3 }
+
   finish(name:string) {
     const g=new BufferGeometry()
     g.name='PC · '+name

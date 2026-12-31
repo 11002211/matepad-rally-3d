@@ -99,7 +99,7 @@ function ribbon(track:Track) {
 interface Cluster { shape:BufferGeometry; instances:number[] }
 
 export function pcScenery(track:Track) {
-  pcFestival(track.group)
+  pcFestival(track.group,track.puddles.time)
   const {route,group}=track
   const reserve=sites(track), ground=ribbon(track)
   const tower=landmark(route.id), lodge=house(route.id,false), annex=house(route.id,true)

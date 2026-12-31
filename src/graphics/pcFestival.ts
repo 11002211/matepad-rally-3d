@@ -1,5 +1,5 @@
 import {
-  CanvasTexture, Color, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Object3D,
+  CanvasTexture, Color, Float32BufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Object3D,
   PlaneGeometry, SRGBColorSpace, Vector3, Quaternion, type Group,
 } from 'three'
 import { Kit } from './pcBuildings'
@@ -16,6 +16,7 @@ function spectator(style:number) {
   kit.drum(-.1,.755,0,.116,.143,.235,skin,7)
   kit.drum(-.087,.886,0,.155,.126,.092,cap,7)
   kit.box(-.224,.862,0,.14,.024,.211,cap)
+  const arms:number[][]=[]
   for (const side of [-1,1]) {
     const z=.09*side
     kit.beam(-.01,.095,z,-.34,.053,z,.143,dark)
@@ -24,11 +25,17 @@ function spectator(style:number) {
     const cheer=style===2 || (side>0 && style===4)
     const elbow=cheer ? .765 : .287, wrist=cheer ? 1.065 : .19
     const ex=cheer ? -.16 : -.24
+    const start=kit.vertexCount
     kit.beam(-.085,.528,.17*side,ex,elbow,.239*side,.105,coat)
     kit.beam(ex,elbow,.239*side,-.34,wrist,.172*side,.09,coat)
     kit.box(-.34,wrist,.172*side,.092,.108,.085,skin)
+    if (cheer) arms.push([start,kit.vertexCount,side])
   }
-  return kit.finish('Spectator')
+  const geometry=kit.finish('Spectator')
+  const swing=new Float32BufferAttribute(kit.vertexCount,1)
+  for (const [first,last,side] of arms) swing.array.fill(side!,first!,last!)
+  geometry.setAttribute('waveArm',swing)
+  return geometry
 }
 
 function fascia() {
@@ -55,7 +62,7 @@ function fascia() {
   return material
 }
 
-export function pcFestival(group:Group) {
+export function pcFestival(group:Group,clock:{value:number}) {
   const park=group.getObjectByName('Service park')
   if (!(park instanceof InstancedMesh)) return
   const scale=new Vector3(),position=new Vector3(),rotation=new Quaternion()
@@ -93,6 +100,20 @@ export function pcFestival(group:Group) {
     }
   }
   const material=new MeshLambertMaterial({vertexColors:true,flatShading:true})
+  // Vary the phase by seat. Rotate both sleeve and hand around the
+  // shoulder with no extra draw, skeleton, or per-frame instance upload.
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.festivalTime=clock
+    shader.vertexShader='attribute float waveArm; uniform float festivalTime;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        if (abs(waveArm)>0.5) {
+          float phase=dot(instanceMatrix[3].xz,vec2(2.37,4.19))+waveArm;
+          float angle=0.27*sin(festivalTime*(4.8+0.55*sin(phase))+phase);
+          vec2 pivot=vec2(-0.085,0.528);
+          float c=cos(angle),s=sin(angle);
+          transformed.xy=pivot+mat2(c,s,-s,c)*(position.xy-pivot);
+        }`)
+  }
   const tint=new Color()
   for (let i=0;i<people.length;i++) {
     const data=people[i]!

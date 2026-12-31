@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshPhysicalMaterial,
+  BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshPhysicalMaterial,
   MeshStandardMaterial, type Group,
 } from 'three'
 
@@ -15,6 +15,21 @@ export function panels(body: Group, name: string, material: MeshStandardMaterial
     for (let j=0;j<6;j++) colors.push(color.r,color.g,color.b)
   }
   function box(x:number,y:number,z:number,w:number,h:number,l:number,hex:number,tilt=0) {
+    // A four-corner fascia bridges the dent while the lamps travel through
+    // it. Subdivide wide panels and matching trim in the same crush field.
+    if (w>.23 && l<.55) {
+      const grid=new BoxGeometry(w,h,l,Math.ceil(w/.113),Math.ceil(h/.103),Math.ceil(l/.15))
+      grid.rotateX(tilt).translate(x,y,z)
+      const p=grid.getAttribute('position'), idx=grid.index!
+      color.setHex(hex)
+      for (let i=0;i<idx.count;i++) {
+        const j=idx.getX(i)
+        positions.push(p.getX(j),p.getY(j),p.getZ(j))
+        colors.push(color.r,color.g,color.b)
+      }
+      grid.dispose()
+      return
+    }
     const corners:Point[]=[]
     for (let i=0;i<8;i++) {
       const v=i&2 ? h/2 : -h/2, f=i&4 ? l/2 : -l/2
