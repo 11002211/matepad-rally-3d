@@ -9,21 +9,21 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { postPass } from './postPass'
 import { horizonRing } from './horizonRing'
 import { sunShafts } from './sunShafts'
-import { skyDome } from './skyDome'
+import { skyDome, weatherNoise } from './skyDome'
 import type { CarPhysics } from '../physics/carPhysics'
 import { headlightPower } from '../vehicles/damageFx'
 import { contactShadow } from '../vehicles/contactShadow'
 export { contactShadow } from '../vehicles/contactShadow'
 
 const skies = {
-  sunsetAsphaltMeadow: { sun:0xffb35f, power:4.2, dir:[-17,6,8], sky:0x89b4f5,
-    haze:0xcf9396, density:.0058, exposure:1.04, ibl:.69, bounce:.61 },
-  rainyMudForest: { sun:0xffeed7, power:1.12, dir:[6,15,-4], sky:0x91b9e7,
-    haze:0x758999, density:.012, exposure:.81, ibl:.84, bounce:.74 },
-  snowyMountain: { sun:0xffe7c7, power:3.25, dir:[12,14,7], sky:0x82b9ff,
-    haze:0xcce5ff, density:.0048, exposure:1.09, ibl:.91, bounce:1.13 },
-  mixedRally: { sun:0xffdba3, power:3.1, dir:[-8,13,-11], sky:0x91c3fc,
-    haze:0xabc5d6, density:.0066, exposure:.97, ibl:.78, bounce:.75 },
+  sunsetAsphaltMeadow: { sun:0xffc074, power:6.1, dir:[9,6.2,16], sky:0x89b4f5,
+    haze:0x998e82, density:.0058, exposure:.94, ibl:.47, bounce:.5 },
+  rainyMudForest: { sun:0xffeed7, power:2.75, dir:[6,15,-4], sky:0x91b9e7,
+    haze:0x758999, density:.012, exposure:.95, ibl:.68, bounce:.74 },
+  snowyMountain: { sun:0xffe7c7, power:4.48, dir:[12,14,7], sky:0x82b9ff,
+    haze:0x99b7d6, density:.0048, exposure:.88, ibl:.63, bounce:.74 },
+  mixedRally: { sun:0xffdba3, power:4.6, dir:[-8,13,-11], sky:0x91c3fc,
+    haze:0xabc5d6, density:.0066, exposure:.96, ibl:.59, bounce:.75 },
 } as const
 
 // Three r179 rounds width/2 internally. Round odd inputs down first so
@@ -75,19 +75,20 @@ export function lightingAndAtmosphere(world: Scene, car: CarPhysics, camera: Per
   const exposure = renderer.toneMappingExposure
   renderer.toneMappingExposure = p.exposure
   renderer.shadowMap.enabled = pc || gfx.shadows !== 'off'
-  world.backgroundIntensity = p.ibl
+  const hdrSky=world.background as import('three').Texture
+  world.background=null
   world.environmentIntensity = pc ? p.ibl*1.12 : gfx.reflections === 'off' ? 0 : p.ibl
   world.fog = new FogExp2(p.haze,p.density*(pc ? .77 : 1))
   const sun = new DirectionalLight(p.sun,p.power*(pc ? 1.09 : 1))
-  const direction = new Vector3(...p.dir)
+  const direction = new Vector3(...p.dir).normalize().multiplyScalar(41)
   sun.castShadow = renderer.shadowMap.enabled
   const resolution = pc ? 2048 : {off:512,low:512,medium:1024,high:2048}[gfx.shadows]
   sun.shadow.mapSize.set(resolution,resolution)
   const frustum = sun.shadow.camera
-  const reach=pc ? 15 : 10
+  const reach=pc ? 21 : 14
   frustum.left = frustum.bottom = -reach
   frustum.right = frustum.top = reach
-  frustum.far = 48
+  frustum.far = 90
   frustum.updateProjectionMatrix()
   sun.shadow.normalBias = pc ? .012 : .018
   sun.shadow.bias = -.00018
@@ -99,10 +100,11 @@ export function lightingAndAtmosphere(world: Scene, car: CarPhysics, camera: Per
   water.horizon.copy(world.fog.color)
   water.sunTint.copy(sun.color)
   water.sunDir.copy(direction).normalize()
-  const ridge = horizonRing(car.track.route.id,water.horizon,water.sunDir)
+  const noise=weatherNoise()
+  const ridge = horizonRing(car.track.route.id,water.horizon,water.sunDir,noise,pc)
   const shafts = sunShafts(car.track.route.id,water.sunDir)
   world.add(ridge,shafts)
-  world.add(skyDome(water.sunDir,water.sunTint,water.horizon,car.track.route.id==='rainyMudForest'))
+  world.add(skyDome(water.sunDir,water.sunTint,water.horizon,car.track.route.id,noise,hdrSky,water.time))
 
   const hdr = renderer.extensions.has('EXT_color_buffer_float')
   const samples = pc ? pcSamples(renderer,hdr) : 0

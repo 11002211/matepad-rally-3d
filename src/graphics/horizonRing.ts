@@ -1,69 +1,92 @@
-import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial,
-  type Vector3,
-} from 'three'
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial, type Color,
+  type Texture, type Vector3 } from 'three'
 import type { TrackId } from '../config/modes'
 
-const profiles = {
-  sunsetAsphaltMeadow: { relief:.34, shadow:0x553d61, sun:0xed986b, seed:17 },
-  rainyMudForest: { relief:.38, shadow:0x24384c, sun:0x879498, seed:53 },
-  snowyMountain: { relief:.56, shadow:0x516a9a, sun:0xfff8e1, seed:31 },
-  mixedRally: { relief:.39, shadow:0x41576b, sun:0xdca575, seed:71 },
-}
-
-// Camera-centred scenery at infinity. Bake aerial perspective into each
-// ridge since FogExp2 at these radii would erase the entire silhouette.
-export function horizonRing(id: TrackId, fog: Color, sunDir: Vector3) {
-  const profile = profiles[id]
-  const shadow = new Color(profile.shadow), light = new Color(profile.sun)
-  const positions: number[] = [], colors: number[] = [], indices: number[] = []
-  const tint = new Color(), segments = 192
-  const snowy = id === 'snowyMountain'
-  const mist = id === 'rainyMudForest' ? .58 : 1
-  for (let layer=0;layer<3;layer++) {
-    const radius = 350+layer*52
-    const phase = profile.seed+layer*8.47
-    const strength = (.56-.16*layer)*mist
-    const start = positions.length/3
-    // All angular frequencies are integers so each ridge closes at 2π.
-    function crest(t: number) {
-      const valley = .18*Math.sin(3*t+phase)+.14*Math.cos(7*t-phase)
-      const rock = .075*Math.cos(17*t+phase)+.049*Math.sin(29*t)+.027*Math.sin(69*t+phase)
-      return profile.relief*(.55+.16*layer+valley+rock)
-    }
+// Two continuous mountain ranges. Each rib runs down to a projecting toe,
+// so the ravines catch actual directional light and retain a dark lee side.
+export function horizonRing(id:TrackId,fog:Color,sunDir:Vector3,noise:Texture,pc:boolean) {
+  const snow=id==='snowyMountain', rains=id==='rainyMudForest', gold=id==='sunsetAsphaltMeadow'
+  const segments=pc ? 1024 : 640, rows=pc ? 19 : 13
+  const positions:number[]=[], indices:number[]=[], slopes:number[]=[]
+  const scale=snow ? .41 : gold ? .195 : rains ? .245 : .285
+  const seed=gold ? 4 : rains ? 19 : snow ? 33 : 71
+  for (let layer=0;layer<2;layer++) {
+    const offset=positions.length/3
     for (let i=0;i<segments;i++) {
-      const t = Math.PI*2*i/segments
-      const dx = Math.sin(t), dz = Math.cos(t)
-      const height = crest(t)
-      const slope = (crest(t+.017)-crest(t-.017))/.034
-      const incidence = (dz*sunDir.x-dx*sunDir.z)*slope-dx*sunDir.x-dz*sunDir.z
-      const lit = Math.max(0,Math.min(1,.36+.29*incidence))
-      const spur = .037*Math.sin(23*t+phase)
-      for (let j=0;j<4;j++) {
-        const r = radius*(1+(j-3)*(.021+spur*.31))
-        const elevation = j===0 ? -.26 : j===1 ? height*.43 : j===2 ? height*.82+spur*.42 : height
-        positions.push(dx*r,elevation*r,dz*r)
-        const snow = snowy && j>=2 ? Math.max(0,Math.min(1,(elevation-.29+spur)*7)) : 0
-        const face = lit*(j===1 ? .17 : .34)+snow*.57
-        tint.copy(shadow).lerp(light,face)
-        const contrast = j===0 ? 0 : j===1 ? .27 : j===2 ? .78 : 1
-        tint.lerp(fog,1-strength*contrast)
-        colors.push(tint.r,tint.g,tint.b)
-        if (j===3) continue
-        const a = start+i*4+j, b = start+((i+1)%segments)*4+j
-        indices.push(a,b,a+1,b,b+1,a+1)
+      const a=Math.PI*2*i/segments
+      const phase=seed+layer*3.83
+      const x=Math.sin(a), z=Math.cos(a)
+      const crest=.83+.18*Math.sin(5*a+phase)+.17*Math.cos(11*a+phase)
+        +.13*Math.sin(19*a)+.065*Math.cos(37*a-phase)+.037*Math.cos(79*a)+.018*Math.sin(167*a)
+      const sunValley=gold ? .44*Math.exp(-16*((x-sunDir.x)**2+(z-sunDir.z)**2)) : 0
+      for (let j=0;j<=rows;j++) {
+        const q=j/rows, b=a+.038*(1-q)*Math.sin(13*a+phase)
+        const ridge=.48*Math.cos(b*24+phase)+.23*Math.sin(b*57+q*3)+
+          .14*Math.sin(b*98-q*4)+.109*Math.cos(b*175+q*11)+.065*Math.sin(b*311+q*9)
+        const r=267+layer*106+q*55-29*ridge
+        const h=scale*(crest+.29*layer-sunValley)+.037*ridge
+        const y=h*q-(1-q)*.104
+        positions.push(x*r,r*y,z*r)
+        slopes.push(a*52,y*126,layer,ridge)
+        if (j===rows) continue
+        const k=offset+i*(rows+1)+j, l=offset+((i+1)%segments)*(rows+1)+j
+        indices.push(k,l,k+1,k+1,l,l+1)
       }
     }
   }
-  const geometry = new BufferGeometry()
+  const geometry=new BufferGeometry()
   geometry.setAttribute('position',new Float32BufferAttribute(positions,3))
-  geometry.setAttribute('color',new Float32BufferAttribute(colors,3))
+  geometry.setAttribute('slopeData',new Float32BufferAttribute(slopes,4))
   geometry.setIndex(indices)
-  const mesh = new Mesh(geometry,new MeshBasicMaterial({
-    name:'Distant ridges',vertexColors:true,side:DoubleSide,fog:false,
-  }))
-  mesh.name = 'Distant ridges'
-  mesh.frustumCulled = false
-  mesh.renderOrder = 8
+  geometry.computeVertexNormals()
+  const material=new ShaderMaterial({
+    side:DoubleSide,
+    uniforms:{
+      fogTint:{value:fog},sunDir:{value:sunDir},grain:{value:noise},
+      snowLine:{value:snow ? .098 : rains ? .49 : gold ? .314 : .29},
+      forest:{value:rains ? 1 : 0}, sunset:{value:gold ? 1 : 0},
+    },
+    vertexShader:`
+      attribute vec4 slopeData;
+      varying vec4 slope;
+      varying vec3 face;
+      varying vec3 local;
+      void main() {
+        slope=slopeData;
+        face=normal;
+        local=position;
+        vec4 clip=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position=clip;
+      }`,
+    fragmentShader:`
+      varying vec4 slope;
+      varying vec3 face;
+      varying vec3 local;
+      uniform vec3 fogTint,sunDir;
+      uniform sampler2D grain;
+      uniform float snowLine,forest,sunset;
+      float n(vec2 p){return texture2D(grain,p/256.).r-.5;}
+      void main() {
+        vec2 uv=vec2(local.x+local.z*.48,local.y+local.z*.31);
+        float bed=n(uv*.29)+.42*n(uv*.93)+.27*n(uv*2.51);
+        float strata=n(uv*vec2(.51,2.7)+bed*1.5);
+        vec3 N=normalize(face);
+        if(dot(N,local)>0.) N=-N;
+        float elevation=slope.y/126.;
+        float sun=clamp(dot(N,sunDir)*.86+.31+.24*bed+.17*strata,.0,1.);
+        float pine=1.-smoothstep(.015,.18+forest*.11,elevation+bed*.067);
+        vec3 rock=mix(vec3(.052,.081,.145),vec3(.44,.39,.325),sun);
+        rock=mix(rock,vec3(.026,.088,.064)*(.48+sun),pine);
+        float ice=smoothstep(snowLine-.015,snowLine+.024,elevation+.09*bed+.051*N.y+.031*strata);
+        vec3 albedo=mix(rock,mix(vec3(.185,.31,.53),vec3(1.02,1.,.89),sun),ice);
+        albedo*=mix(vec3(1.),vec3(1.48,.92,.59),sun*sunset);
+        albedo*=clamp(.85+bed*.36+strata*.3+slope.w*.26,.38,1.42);
+        float mist=mix(.89,.12+.22*slope.z+.21*forest,smoothstep(-.035,.245,elevation));
+        gl_FragColor=vec4(mix(albedo,fogTint,mist),1.);
+      }`,
+  })
+  const mesh=new Mesh(geometry,material)
+  mesh.frustumCulled=false
+  mesh.renderOrder=8
   return mesh
 }

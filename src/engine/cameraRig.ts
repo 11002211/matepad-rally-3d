@@ -181,7 +181,7 @@ export class CameraRig {
       car.track.route.sample(chase.x,chase.z,this.ground)
       camera.position.copy(chase)
       camera.position.y = Math.max(chase.y-squat,this.ground.y+1.1)
-      target.set(car.x+s*lead,car.y+.55+car.pitch*lead*.7,car.z+c*lead)
+      target.set(car.x+s*lead,car.y+.88+car.pitch*lead*.7,car.z+c*lead)
     }
     const rough = car.center.surface==='asphalt' || car.center.surface==='concrete' ? .012 : .095
     const shake = (this.kick+rough*fast)*feel

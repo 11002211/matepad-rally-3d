@@ -12,7 +12,7 @@ function falloff() {
   const pixels = new Uint8Array(size*size*4)
   for (let j=0;j<size;j++) for (let i=0;i<size;i++) {
     const r = Math.hypot(2*(i+.5)/size-1,2*(j+.5)/size-1)
-    const a = Math.min(1,Math.max(0,(1-r)/.68))
+    const a = Math.min(1,Math.max(0,(1-r)/.48))
     pixels[(j*size+i)*4+3] = Math.round(255*a*a*(3-2*a))
   }
   const texture = new DataTexture(pixels,size,size)
@@ -72,7 +72,7 @@ export function contactShadow(car: CarPhysics) {
     car.track.route.sample(car.x,car.z,sample)
     const height = Math.max(0,car.y-sample.y)
     const size = 1+Math.min(.45,height*.24)
-    patch(0,car.x,car.z,car.yaw,car.radius*1.76*size,car.halfLength*1.54*size,.73/(1+height*3))
+    patch(0,car.x,car.z,car.yaw,car.radius*1.83*size,car.halfLength*1.54*size,.91/(1+height*3))
     for (let i=0;i<4;i++) {
       const wheel = car.wheels[i]!
       hub.copy(wheel.hub.position).applyQuaternion(car.model.quaternion).add(car.model.position)
@@ -80,7 +80,7 @@ export function contactShadow(car: CarPhysics) {
       const gap = Math.max(0,(hub.y-sample.y)*sample.ny-wheel.radius)
       const compression = Math.min(1,Math.max(0,wheel.compression*6))
       const spread = 1+.16*compression+Math.min(.6,gap*.8)
-      const alpha = (.76+.18*compression)/(1+gap*10+gap*gap*42)
+      const alpha = (.90+.09*compression)/(1+gap*10+gap*gap*42)
       patch(4+i*4,hub.x,hub.z,car.yaw+wheel.steer,
         wheel.radius*.72*spread,wheel.radius*1.12*spread,alpha)
     }
