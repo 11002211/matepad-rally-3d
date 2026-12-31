@@ -14,6 +14,7 @@ export function particles(car: CarPhysics, fleet: CarPhysics[]) {
   const speeds = new Float32Array(count*3)
   const colors = new Float32Array(count*3)
   const sizes = new Float32Array(count)
+  const glass = new Float32Array(count)
   const smoke = new Uint8Array(count)
   const life = new Float32Array(count)
   const alpha = new Float32Array(count)
@@ -23,16 +24,19 @@ export function particles(car: CarPhysics, fleet: CarPhysics[]) {
     geometry.setAttribute(name,a)
     return a
   }
+  const spin=attr('twist',glass,1)
   const pos = attr('position',positions,3), rgb = attr('tint',colors,3)
   const radius = attr('diameter',sizes,1), opacity = attr('opacity',alpha,1)
   const material = new ShaderMaterial({
     transparent:true,depthWrite:false,
     vertexShader:`
       attribute vec3 tint;
-      attribute float diameter, opacity;
+      attribute float diameter, opacity, twist;
+      varying float facet;
       varying vec4 pigment;
       varying float streak;
       void main(){
+        facet=twist;
         pigment=vec4(tint,opacity);
         streak=step(diameter,0.);
         vec4 p=modelViewMatrix*vec4(position,1.);
@@ -41,11 +45,17 @@ export function particles(car: CarPhysics, fleet: CarPhysics[]) {
       }`,
     fragmentShader:`
       varying vec4 pigment;
-      varying float streak;
+      varying float streak, facet;
       void main(){
         vec2 uv=gl_PointCoord*2.-1.;
         uv.x=uv.x*(1.+streak*9.)+uv.y*streak;
         gl_FragColor=vec4(pigment.rgb,pigment.a*(1.-smoothstep(.12,1.,dot(uv,uv))));
+        if (facet>0.) {
+          float c=cos(facet),s=sin(facet);
+          vec2 tip=mat2(c,s,-s,c)*uv;
+          if(tip.y<-.61 || abs(tip.x)>.38*(.87-tip.y)) discard;
+          gl_FragColor=vec4(pigment.rgb*(.39+2.*abs(s)),pigment.a*.84);
+        }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -68,12 +78,22 @@ export function particles(car: CarPhysics, fleet: CarPhysics[]) {
     tint.setHex(color).multiplyScalar(size<.07 ? 5 : 1).toArray(colors,k)
     sizes[i]=size
     life[i]=lifetime
+    glass[i]=0
     smoke[i]=isSmoke ? 1 : 0
   }
   const vents = fleet.map(vehicle => damageFx(vehicle,emit))
   const random = Math.random
   function sparks(car: CarPhysics) {
     if (car.impact>1) {
+      if (car.impact>7 && car.damage.mode!=='off') {
+        const x=car.x+(car.impactX-car.x)*.65, z=car.z+(car.impactZ-car.z)*.65
+        for (let k=0;k<Math.min(46,car.impact*2);k++) {
+          const slot=cursor
+          emit(x,car.y+1.12,z,0xb3dcf3,.075+.095*random(),.52+random()*.36,
+            car.vx*.37+8*random()-4,1+random()*3,car.vz*.37+8*random()-4)
+          glass[slot]=1+9*random()
+        }
+      }
       for (let j=0;j<Math.min(38,car.impact*4);j++) {
         emit(car.impactX,car.y+.52,car.impactZ,0xffb345,.054,.15+random()*.35,
           car.vx*.26+8*random()-4,random()*4,car.vz*.26+8*random()-4)
@@ -127,6 +147,7 @@ export function particles(car: CarPhysics, fleet: CarPhysics[]) {
         positions[k]! += dt*(rain ? 1.7 : .98+.78*Math.sin(i+car.track.puddles.time.value*2.3))
         positions[k+1]! -= dt*(rain ? 15 : 1.3)
       } else if (life[i]!>0) {
+        if (glass[i]) glass[i]!+=dt*(11+i%16)
         life[i]! -= dt
         const dust = sizes[i]!>.5
         if (smoke[i]) {
@@ -140,7 +161,7 @@ export function particles(car: CarPhysics, fleet: CarPhysics[]) {
         alpha[i]=Math.max(0,Math.min(1,life[i]!*4))*(smoke[i] ? .31 : dust ? .21 : .86)
       }
     }
-    pos.needsUpdate = rgb.needsUpdate = radius.needsUpdate = opacity.needsUpdate = true
+    spin.needsUpdate = pos.needsUpdate = rgb.needsUpdate = radius.needsUpdate = opacity.needsUpdate = true
   }
   function reset() {
     emission.fill(0)

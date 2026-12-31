@@ -232,6 +232,7 @@ function session(
     hud.dispose()
     rig.dispose()
     for (const coating of coatings) coating.dispose()
+    for (const c of fleet) c.damage.glass.dispose()
     grid?.dispose()
     atmosphere.dispose()
     effects.dispose()

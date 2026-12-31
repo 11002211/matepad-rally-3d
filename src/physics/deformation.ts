@@ -1,3 +1,4 @@
+import { Fractures } from '../vehicles/fracture'
 import { DynamicDrawUsage, Mesh, type Group, type BufferGeometry } from 'three'
 import type { Settings } from '../config/settings'
 import type { Body, Impact } from './collision'
@@ -28,7 +29,9 @@ function rebuild(g: BufferGeometry) {
 
 // Compare signed projected areas against rest faces. Testing relative area
 // avoids a world-unit threshold that would miss thin edges and trim.
-function flipped(g: BufferGeometry, rest: Float32Array) {
+function flipped(g: BufferGeometry, rest: Float32Array, bad:Uint8Array, weld:Uint32Array) {
+  let unsafe=false
+  bad.fill(0)
   const p = g.attributes.position!, index = g.index
   const count = index ? index.count : p.count
   for (let i = 0; i < count; i += 3) {
@@ -44,12 +47,17 @@ function flipped(g: BufferGeometry, rest: Float32Array) {
     const ax = p.getX(b)-p.getX(a), ay = p.getY(b)-p.getY(a), az = p.getZ(b)-p.getZ(a)
     const bx = p.getX(c)-p.getX(a), by = p.getY(c)-p.getY(a), bz = p.getZ(c)-p.getZ(a)
     const projection = nx*(ay*bz-az*by)+ny*(az*bx-ax*bz)+nz*(ax*by-ay*bx)
-    if (projection < area2*.02) return true
+    if (projection < area2*.035) {
+      bad[weld[a]!]=bad[weld[b]!]=bad[weld[c]!]=1
+      unsafe=true
+    }
   }
-  return false
+  return unsafe
 }
 
 class Panel {
+  private readonly bad:Uint8Array
+  private readonly weld:Uint32Array
   readonly before: Float32Array
   readonly rest: Float32Array
   readonly normals: Float32Array
@@ -59,10 +67,17 @@ class Panel {
     const n = geometry.attributes.normal!
     this.rest = new Float32Array(p.count*3)
     this.before = new Float32Array(p.count*3)
+    this.bad=new Uint8Array(p.count)
+    this.weld=new Uint32Array(p.count)
+    const ids=new Map<string,number>()
     this.normals = new Float32Array(p.count*3)
     if ('setUsage' in p) p.setUsage(DynamicDrawUsage)
     for (let i = 0; i < p.count; i++) {
       const j = i*3
+      const key=p.getX(i)+','+p.getY(i)+','+p.getZ(i)
+      const index=ids.get(key) ?? i
+      this.weld[i]=index
+      ids.set(key,index)
       this.rest[j] = p.getX(i)
       this.rest[j+1] = p.getY(i)
       this.rest[j+2] = p.getZ(i)
@@ -86,7 +101,7 @@ class Panel {
 
   dent(cx: number, cz: number, nx: number, nz: number, depth: number, maxDent: number) {
     const p = this.geometry.attributes.position!
-    const radius = .75 + .67*depth/maxDent
+    const radius = 1.09 + .83*depth/maxDent
     let dirty = false
     for (let i = 0; i < p.count; i++) {
       const k = 3*i
@@ -94,14 +109,14 @@ class Panel {
       this.before[k] = p.getX(i)
       this.before[k+1] = p.getY(i)
       this.before[k+2] = p.getZ(i)
-      const dx = x-cx, dy = (y-.59)*1.28, dz = z-cz
+      const dx = x-cx, dy = (y-.66)*1.15, dz = z-cz
       const r = Math.sqrt(dx*dx+dy*dy+dz*dz)/radius
       if (r >= 1) continue
       const weight = (1-r)*(1-r)*(1+2*r)
-      const crush = depth*weight
+      const crush = depth*weight*(1+.11*Math.sin(17*dy+5*(dz*nx-dx*nz)))
       const fold = Math.sin(12*(dx*nz-dz*nx)+dy*6)
       const u = p.getX(i)-x+nx*crush
-      const v = p.getY(i)-y+crush*(.16*fold+.21*dy)
+      const v = p.getY(i)-y+crush*(.23*fold+.33*dy+.11)
       const w = p.getZ(i)-z+nz*crush
       // Bound accumulated crush against the original panel, including repeat contacts.
       const cap = Math.min(1,maxDent/Math.sqrt(u*u+v*v+w*w+1e-12))
@@ -109,11 +124,12 @@ class Panel {
       dirty = true
     }
     if (!dirty) return
-    // Back off the entire increment together, retaining existing damage and
-    // continuity across UV splits. The final fallback restores the last safe pose.
-    for (let k = 0; k < 6 && flipped(this.geometry,this.rest); k++) {
-      const keep = k < 5 ? .5 : 0
+    // Limit only vertices of faces that would invert, including coincident
+    // UV seams. Tiny trim triangles must not veto the whole crush zone.
+    for (let k = 0; k<14 && flipped(this.geometry,this.rest,this.bad,this.weld); k++) {
+      const keep=k<9 ? .55 : 0
       for (let i = 0; i < p.count; i++) {
+        if (k!==13 && !this.bad[this.weld[i]!]) continue
         const j = 3*i
         p.setXYZ(i,
           p.getX(i)*keep+this.before[j]!*(1-keep),
@@ -128,10 +144,10 @@ class Panel {
 // Effective crush stiffness in N/m and maximum permanent displacement in m.
 // E = k*x²/2. Only the irreversible normal component is available for crush.
 const zones = {
-  front: { stiffness:4.1e6, maxDent:.40 },
-  rear:  { stiffness:4.8e6, maxDent:.36 },
-  left:  { stiffness:7.2e6, maxDent:.28 },
-  right: { stiffness:7.2e6, maxDent:.28 },
+  front: { stiffness:1.92e6, maxDent:.59 },
+  rear:  { stiffness:2.2e6, maxDent:.52 },
+  left:  { stiffness:2.49e6, maxDent:.43 },
+  right: { stiffness:2.49e6, maxDent:.43 },
 }
 function crush(energy:number, stiffness:number, maxDent:number) {
   return Math.min(maxDent,Math.sqrt(2*Math.max(0,energy)/stiffness))
@@ -144,11 +160,13 @@ export class Damage {
   right = 0
   pull = 0
   power = 1
+  readonly glass=new Fractures()
   private readonly panels: Panel[] = []
 
   constructor(chassis: Group, readonly mode: Settings['physics']['damage']) {
     if (mode !== 'off') chassis.traverse(node => {
       if (node instanceof Mesh && !/interior|steering|suspension/i.test(node.name)) {
+        this.glass.fit(node)
         this.panels.push(new Panel(node.geometry))
       }
     })
@@ -165,8 +183,9 @@ export class Damage {
     // Continuous scrapes contribute only growth beyond the peak of this contact.
     const depth=crush(hit.energy*share,stiffness,maxDent)-crush(previousEnergy*share,stiffness,maxDent)
     if (depth<=0) return
-    const severity=.45*depth/maxDent
+    const severity=1.18*depth/maxDent
     this[zone] = Math.min(1,this[zone]+severity)
+    this.glass.hit(zone,this[zone],x,z)
     for (let i = 0; i < this.panels.length; i++) this.panels[i]!.dent(x,z,nx,nz,depth,maxDent)
     if (this.mode === 'realistic') {
       const eccentricity=Math.max(-1,Math.min(1,x/car.radius))
@@ -177,6 +196,7 @@ export class Damage {
   }
 
   reset() {
+    this.glass.reset()
     this.front = this.rear = this.left = this.right = this.pull = 0
     this.power = 1
     for (let i = 0; i < this.panels.length; i++) this.panels[i]!.reset()
