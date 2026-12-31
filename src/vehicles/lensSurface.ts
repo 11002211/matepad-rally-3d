@@ -19,6 +19,9 @@ const layout:Record<GarageId,readonly [number, number, number, number]>={
   offroad:[.605,.835,.655,.112],
   sport:[.532,.606,.609,.285],
   asti:[.605,.626,.615,.257],
+  veloce:[.535,.728,.60,.296],
+  arrow:[.74,.856,.60,.296],
+  nord:[.695,.82,.60,.296],
   comet:[.561,.748,.671,.342],
   summit:[.930,.983,.738,.342],
 }

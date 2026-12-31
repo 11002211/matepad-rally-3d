@@ -6,7 +6,7 @@ import {
 // Bespoke body panels, in the same +Z-forward metre frame as the donor hubs.
 // Batch by finish. A driving catalog clone still owns all writable positions.
 type Point = [number,number,number]
-function panels(body: Group, name: string, material: MeshStandardMaterial) {
+export function panels(body: Group, name: string, material: MeshStandardMaterial) {
   const positions:number[]=[], colors:number[]=[]
   const color=new Color()
   function face(a:Point,b:Point,c:Point,d:Point,hex:number) {

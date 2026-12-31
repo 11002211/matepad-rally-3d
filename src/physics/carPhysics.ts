@@ -29,7 +29,7 @@ export class CarPhysics extends Dynamics<Corner> {
 
   constructor(readonly model:Group, readonly track:Track, readonly settings:Settings) {
     const size=new Box3().setFromObject(model,true).getSize(new Vector3())
-    const profile=profiles[model.name as keyof typeof profiles] ?? profiles.compact
+    const profile=profiles[model.userData.entryId as keyof typeof profiles] ?? profiles[model.name as keyof typeof profiles] ?? profiles.compact
     const wheels=corners.map(key=>new Corner(model.getObjectByName(key) as Group))
     super(profile,wheels,size.x*.47,size.z*.5,track,settings.controls)
     this.damage=new Damage(model.getObjectByName('chassis') as Group,settings.physics.damage)

@@ -9,6 +9,9 @@ function vehicle(mass:number, inertia:number, cg:number, bias:number,
 }
 
 export const profiles = {
+  veloce:    vehicle(1260,1660,.414,0,   .291,1.94,.161,.263,[100,96,48,96],true),
+  arrow:     vehicle(1125,1490,.452,.49, .328,2.08,.118,.172,[91,93,96,99],true),
+  nord:      vehicle(1460,2110,.478,.41, .304,2.16,.143,.184,[96,95,86,90],true),
   compact:   vehicle(1080,1470,.49,1,   .32,2.02,.045,.055,[61,72,65,84]),
   hatchback: vehicle(1160,1610,.50,1,   .31,2.08,.050,.065,[65,75,67,89]),
   sedan:     vehicle(1320,2050,.51,1,   .30,2.16,.055,.065,[73,79,58,76]),

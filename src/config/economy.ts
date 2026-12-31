@@ -25,15 +25,24 @@ export type VehicleId = keyof typeof vehicles
 export const entries = {
   ...vehicles,
   comet: { body:null, model:models.pack, price:14400 },
+  veloce: {body:null,model:models.pack,price:19600},
+  arrow: {body:null,model:models.pack,price:13700},
+  nord: {body:null,model:models.pack,price:15800},
   summit: { body:null, model:models.pack, price:11200 },
 } as const
 export type GarageId = keyof typeof entries
 
 export function chassis(id: GarageId): VehicleId {
+  if (id==='veloce') return 'coupe'
+  if (id==='arrow') return 'hatchback'
+  if (id==='nord') return 'wagon'
   return id==='comet' ? 'sport' : id==='summit' ? 'offroad' : id
 }
 
 export function vehicleName(id: string) {
+  if (id==='veloce') return 'Veloce RS'
+  if (id==='arrow') return 'Arrow RX'
+  if (id==='nord') return 'Nord GT'
   return id==='asti' ? "Asti Stradale ’89" : id==='comet' ? 'Comet R6'
     : id==='summit' ? 'Summit Raid' : id.charAt(0).toUpperCase()+id.slice(1)
 }
@@ -47,5 +56,5 @@ export const roamBonuses = {
 
 // Keep the garage and the numerical solver on one set of tuning indices.
 export const ratings = Object.fromEntries(
-  (Object.keys(entries) as GarageId[]).map(id => [id,profiles[chassis(id)].ratings])
+  (Object.keys(entries) as GarageId[]).map(id => [id,(profiles[id as keyof typeof profiles] ?? profiles[chassis(id)]).ratings])
 ) as Record<GarageId,readonly [number,number,number,number]>

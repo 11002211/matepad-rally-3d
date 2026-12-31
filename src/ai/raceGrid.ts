@@ -12,7 +12,7 @@ export function raceGrid(player:CarPhysics, world:Scene, catalog:(id:GarageId,mu
   // Seed the front row with genuine contenders. Pick before the start,
   // never adjust performance to match the player's position or lap time.
   const seeds:GarageId[]=player.track.route.id==='sunsetAsphaltMeadow'
-    ? ['sport','comet','asti','coupe'] : ['asti','comet','sport','wagon']
+    ? ['veloce','sport','comet','asti','nord'] : ['asti','arrow','nord','wagon']
   for (let i=seeds.length-1;i>=0;i--) if (!pool.includes(seeds[i]!)) seeds.splice(i,1)
   const cars=[player], line=racingLine(player.track)
   const settings={...player.settings,controls:{...player.settings.controls,sensitivity:1}}
