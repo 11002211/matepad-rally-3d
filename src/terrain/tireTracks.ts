@@ -56,6 +56,7 @@ export class TireTracks {
     for (let i = 0; i < 4; i++) {
       const w = car.wheels[i]!, p = this.last[i]!
       const id = w.q.surface
+      if (car.speed>.7) car.track.ruts.stamp(w)
       const slip = Math.max(Math.abs(w.tire.slipRatio),Math.abs(w.tire.slipAngle))
       const loose = id === 'snow' || id === 'sand' || id === 'mud' || id === 'gravel'
       if (!w.load || (!loose && (id !== 'asphalt' || slip < surfaces[id].slipThreshold))) {
@@ -64,7 +65,7 @@ export class TireTracks {
       }
       const dx = w.x-p.x, dz = w.z-p.z, d = dx*dx+dz*dz
       if (p.active && d < .065) continue
-      const y = w.q.y+.018, u = Math.cos(car.yaw+w.steer)*.112, v = -Math.sin(car.yaw+w.steer)*.112
+      const y = w.q.y+.021, u = Math.cos(car.yaw+w.steer)*.112, v = -Math.sin(car.yaw+w.steer)*.112
       if (p.active && d < 2.25) {
         const block = this.batches[Math.floor(this.ring.cursor/capacity)]!
         const n = (this.ring.cursor%capacity)*4
@@ -72,7 +73,7 @@ export class TireTracks {
         block.position.setXYZ(n+1,p.x+p.u,p.y,p.z+p.v)
         block.position.setXYZ(n+2,w.x-u,y,w.z-v)
         block.position.setXYZ(n+3,w.x+u,y,w.z+v)
-        const tone = id === 'snow' ? .27 : id === 'sand' ? .098 : id === 'gravel' ? .048 : .009
+        const tone = id === 'snow' ? .14 : id === 'sand' ? .098 : id === 'gravel' ? .048 : .009
         for (let j = n; j < n+4; j++) {
           block.color.setXYZ(j,tone,tone*(id === 'sand' ? .65 : 1),tone*(id === 'snow' ? 1.6 : .52))
         }

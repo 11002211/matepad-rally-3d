@@ -21,18 +21,19 @@ export class Puddles {
     const local: number[] = [], normals: number[] = []
     const sample = new Sample()
     // Search each catchment for a low spot, alternating between wheel lines.
-    const n = wet ? 38 : route.id === 'mixedRally' ? 16 : route.id === 'snowyMountain' ? 0 : 5
+    const n = wet ? 119 : route.id === 'mixedRally' ? 57 : route.id === 'snowyMountain' ? 0 : 23
     for (let k = 0; k < n; k++) {
       let low = Math.floor((k+.1)*route.count/n)
       for (let j = low; j < (k+.9)*route.count/n; j++) {
         if (rows[j]!.y < rows[low]!.y) low = j
       }
+      if (k===0) low=wet ? 8 : 16
       const r = rows[low]!
       const side = (k%2 ? 1 : -1) * (k%3 ? 1.3 : 2.6)
       const x = r.x + r.tz*side, z = r.z - r.tx*side
       route.sample(x,z,sample)
       if (sample.surface === 'snow') continue
-      const width = wet ? 2.5 : 1.7, length = wet ? 6.5 : 4.1
+      const width = (wet ? 3.19 : 2.34)*(1+.18*Math.sin(k*9)), length = wet ? 7.1 : 5.2
       this.pools.push({ x,z,tx:r.tx,tz:r.tz,width,length })
       const start = points.length / 3
       // Interpolate cross sections on the road, including the crown.
@@ -43,7 +44,7 @@ export class Puddles {
           const px = x + u*width*r.tz + v*length*r.tx
           const pz = z - u*width*r.tx + v*length*r.tz
           route.sample(px,pz,sample)
-          points.push(px,sample.y+.012,pz)
+          points.push(px,sample.y+.021,pz)
           // Interpolating the edge distance gives zero alpha along every mesh edge.
           local.push(u*width,v*length,Math.max(0,1-u*u-v*v),k*.731)
           normals.push(sample.nx,sample.ny,sample.nz)
@@ -116,12 +117,15 @@ export class Puddles {
           float grazing = 1.0 - clamp(dot(n, v), 0.0, 1.0);
           float fresnel = 0.02 + 0.98 * pow(max(grazing, 0.0001), 5.0);
           float shine = pow(clamp(dot(reflected, sunDir), 0.0001, 1.0), 96.0);
-          vec3 sky = horizon * (0.85 + 0.32 * max(reflected.y, 0.0));
+          vec3 sky = mix(horizon*1.6,vec3(.19,.41,.67),smoothstep(.0,.48,reflected.y));
+          float trees=sin(reflected.x*43.)*sin(reflected.z*28.)*.07+.113;
+          sky*=mix(.28,1.,smoothstep(trees-.04,trees+.04,reflected.y));
           vec3 ground = mix(vec3(0.056, 0.069, 0.075), vec3(0.041, 0.038, 0.032), rain);
           vec3 color = mix(ground, sky, fresnel) + sunTint * shine * mix(2.4, 0.42, rain);
-          float feather = smoothstep(0.0, 0.26, patchData.z);
+          float edge = patchData.z + .084*sin(p.x*6.+p.y*4.)+.044*cos(p.y*7.);
+          float feather = smoothstep(.13,.24,edge);
           float distanceFade = 1.0 - smoothstep(55.0, 145.0, length(eye));
-          gl_FragColor = vec4(color, feather * distanceFade * (0.54 + fresnel * 0.4));
+          gl_FragColor = vec4(color, feather * distanceFade * (.92 + fresnel*.08));
         }`,
     })
     this.mesh = new Mesh(geometry,water)
@@ -148,7 +152,7 @@ export class Puddles {
       const p = this.pools[i]!, dx = x-p.x, dz = z-p.z
       if (Math.abs(dx) > 8 || Math.abs(dz) > 8) continue
       const u = (dx*p.tz-dz*p.tx)/p.width, v = (dx*p.tx+dz*p.tz)/p.length
-      if (u*u+v*v < 1) return Math.min(1, (1-u*u-v*v)*4)
+      if (u*u+v*v < 1) return Math.min(.72, (1-u*u-v*v)*1.42)
     }
     return 0
   }

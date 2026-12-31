@@ -1,3 +1,4 @@
+import type { Ruts } from './ruts'
 import {
   DataArrayTexture, LinearFilter, LinearMipMapLinearFilter, MeshStandardMaterial,
   RepeatWrapping, SRGBColorSpace, type Texture,
@@ -79,6 +80,7 @@ function layer(id: TrackId, name: string) {
 const splat = `
   varying vec4 ribbon; // planar world X/-Z, fractional band, signed cross-road metres
   varying vec4 road;   // centreline metres, signed curvature, wetness, height below eye
+  uniform highp sampler2D rutMap;
   uniform highp sampler2DArray colors;
   uniform highp sampler2DArray details;
 
@@ -107,13 +109,15 @@ const splat = `
   }
 `
 
-export function terrainSurface(route: Route, maps: TerrainMaps) {
+export function terrainSurface(route: Route, maps: TerrainMaps, ruts:Ruts) {
   const { layout, id } = route
   const seq = layout.bands.map(b => layer(id,b[1]))
   seq.push(seq[0]!,seq[0]!)
   const material = new MeshStandardMaterial({name:'Rally ribbon'})
+  material.addEventListener('dispose',()=>ruts.map.dispose())
   material.customProgramCacheKey = () => 'ribbon-6-'+id
   material.onBeforeCompile = shader => {
+    shader.uniforms.rutMap={value:ruts.map}
     shader.uniforms.colors = { value: maps.color }
     shader.uniforms.details = { value: maps.detail }
     shader.vertexShader = `
@@ -137,7 +141,9 @@ export function terrainSurface(route: Route, maps: TerrainMaps) {
       float lateral = abs(ribbon.w);
       float macroField = field(ribbon.xy*.024);
       float grain = field(ribbon.xy*1.72);
-      float border = lateral + (grain-.5)*.59 + (macroField-.5)*.34;
+      float border = lateral + (grain-.5)*.21 + (macroField-.5)*.12;
+      vec3 toEye = normalize(vViewPosition) * mat3(viewMatrix);
+      float nearRoad = (1.-smoothstep(12.,58.,length(vViewPosition))) * (1.-smoothstep(9.,12.,lateral));
       float hill = smoothstep(9.2,14.,border);
       float steep = 1. - abs((vec4(normalize(vNormal),0.) * viewMatrix).y);
       int bandIndex = int(floor(ribbon.z));
@@ -159,8 +165,13 @@ export function terrainSurface(route: Route, maps: TerrainMaps) {
         }
       }
       // Explicit gradients preserve mip selection across nonuniform layer choices.
-      vec2 st = ribbon.xy*.16 + vec2(.52,.27)*macroField;
+      vec2 st = ribbon.xy*.245 + vec2(.52,.27)*macroField;
       vec2 dx = dFdx(st), dy = dFdy(st);
+      // A short height offset preserves crack depth in glancing light.
+      if (nearRoad>.02) {
+        float height = luminanceHeight(textureGrad(colors,vec3(st,a.x),dx,dy).rgb);
+        st += vec2(toEye.x,-toEye.z)*nearRoad*clamp(height-.39,-.33,.33)*.009/max(.29,toEye.y);
+      }
       vec3 albedo = textureGrad(colors,vec3(st,a.x),dx,dy).rgb*a.w;
       vec4 relief = textureGrad(details,vec3(st,a.x),dx,dy);
       vec2 mask = a.yz;
@@ -179,7 +190,7 @@ export function terrainSurface(route: Route, maps: TerrainMaps) {
       }
       if (border > ${roadEdge-.65} && border <= 6.6) {
         vec3 shoulder = textureGrad(colors,vec3(st,verge.x),dx,dy).rgb;
-        float edge = coverage(smoothstep(${roadEdge-.65},${roadEdge+.65},border),albedo,shoulder);
+        float edge = coverage(smoothstep(${roadEdge-.13},${roadEdge+.52},border),albedo,shoulder);
         albedo = mix(albedo,shoulder,edge);
         relief = mix(relief,textureGrad(details,vec3(st,verge.x),dx,dy),edge);
         mask *= 1.-edge;
@@ -200,12 +211,39 @@ export function terrainSurface(route: Route, maps: TerrainMaps) {
       float chalk = .57 * marking * smoothstep(.13,.81,grain*.7+luminanceHeight(albedo)*.6);
       albedo = mix(albedo*(1.-wear*mask.x),vec3(.76,.73,.64),chalk*mask.x);
       float wet = clamp(${id==='rainyMudForest' ? '.42' : '0.'} + road.z*(.74+.18*grain),0.,1.);
+      vec2 microUV=ribbon.xy*1.77;
+      vec2 ddx=dFdx(microUV), ddy=dFdy(microUV);
+      float powder=${id==='snowyMountain' ? '1.' : id==='mixedRally' ? 'float(a.x==3. && lateral<5.6)' : '0.'};
+      float pressed=0.;
+      if (nearRoad>.01) {
+        vec4 detail=textureGrad(details,vec3(microUV,a.x),ddx,ddy);
+        relief.rg += (detail.rg-.5)*nearRoad*.58;
+        float particles=field(ribbon.xy*42.);
+        albedo*=1.+(particles-.5)*nearRoad*.22;
+        if (powder>0.) {
+          float drift=field(vec2(ribbon.w*1.6,road.x*.13));
+          albedo*=mix(vec3(.48,.61,.78),vec3(1.02,1.03,1.06),drift);
+          relief.rg+=vec2(.11*(drift-.5),.053*(grain-.5));
+        }
+        vec2 cell=vec2(.5+ribbon.w/16.,road.x/${route.length.toFixed(5)});
+        vec3 rut=texture2D(rutMap,cell).rgb;
+        float leftDepth=texture2D(rutMap,cell-vec2(1./128.,0.)).r;
+        float rightDepth=texture2D(rutMap,cell+vec2(1./128.,0.)).r;
+        float ridge=rut.g*(1.-rut.r);
+        pressed=rut.r*nearRoad;
+        float tread=smoothstep(.28,.64,fract(road.x*5.2+abs(ribbon.w)*2.75));
+        vec3 base=mix(vec3(.043,.021,.012),vec3(.115,.157,.20),rut.b);
+        albedo=mix(albedo,base*(.8+.36*tread),pressed);
+        albedo*=1.+ridge*.37*nearRoad;
+        relief.rg+=vec2(rightDepth-leftDepth,(tread-.5)*pressed)*.125*nearRoad;
+      }
+      albedo*=mix(vec3(1.),vec3(.64,.82,.44),hill*${id==='snowyMountain' ? '0.' : '1.'});
       diffuseColor.rgb *= albedo*(1.-.46*wet);
     `).replace('#include <roughnessmap_fragment>', `
-      float roughnessFactor = clamp(mix(relief.a-.21*wear*mask.x,.115,wet),.11,1.);
+      float roughnessFactor = clamp(mix(relief.a-.21*wear*mask.x-.22*pressed,.115,wet),.11,1.);
     `).replace('#include <normal_fragment_maps>', `
       vec2 slope = relief.rg * 2.0 - 1.0;
-      normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x,0.,-slope.y) * (.72-.46*wet));
+      normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x,0.,-slope.y) * (1.28+.44*nearRoad-.87*wet));
     `).replace('#include <fog_fragment>', `
       #ifdef USE_FOG
         float haze = fogDensity * vFogDepth * (1. + .48*smoothstep(-8.,21.,road.w));

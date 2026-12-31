@@ -87,7 +87,7 @@ export class Scenery {
     let j=1
     while (belt[j]!<d) j++
     const a=belt[j-1]!, b=belt[j]!
-    const y=r.y+(crossHeight(a,t)*(b-d)+crossHeight(b,t)*(d-a))/(b-a)
+    const y=r.y+this.route.relief(i,d)+(crossHeight(a,t)*(b-d)+crossHeight(b,t)*(d-a))/(b-a)
     return {row:i,x:r.x+r.tz*d,y,z:r.z-r.tx*d,yaw:Math.atan2(r.tx,r.tz)}
   }
 

@@ -9,23 +9,25 @@ export function racingLine(track: Track) {
   const {count:n,rows,length} = track.route
   const ds = length/n, q = new Sample()
   const bend = new Float32Array(n), water = new Float32Array(n)
+  const drySide = new Float32Array(n)
   const grade = new Float32Array(n), material = new Array<Surface>(n)
   for (let i=0;i<n;i++) {
     const a = rows[(i+n-2)%n]!, b = rows[(i+2)%n]!, p = rows[i]!
     bend[i] = (a.tz*b.tx-a.tx*b.tz)/(4*ds)
     track.sample(p.x,p.z,q)
-    material[i] = surfaces[q.surface]
+    const base=surfaces[q.surface==='puddle' ? track.route.layout.bands[Math.round(track.route.band(i/n))%track.route.layout.bands.length]![1] : q.surface]
     grade[i] = (b.y-a.y)/(4*ds)
-    water[i] = q.water
-    for (let j=-1;j<=1;j+=2) {
-      track.sample(p.x+j*p.tz*2,p.z-j*p.tx*2,q)
-      if (q.water>water[i]!) {
-        water[i]=q.water
-        material[i]=surfaces.puddle
-      }
-    }
+    const mid=q.water
+    track.sample(p.x+2.7*p.tz,p.z-2.7*p.tx,q)
+    const l=q.water
+    track.sample(p.x-2.7*p.tz,p.z+2.7*p.tx,q)
+    const r=q.water
+    drySide[i]=Math.sign(r-l)*Math.max(mid,r,l)*4.1
+    // A short wet patch affects only part of the axle footprint.
+    water[i]=Math.min(mid,(l+r)*.5)*.48
+    material[i]=water[i]!>0 ? surfaces.puddle : base
   }
-  return {bend,material,water,grade,n,ds,rows}
+  return {bend,drySide,material,water,grade,n,ds,rows}
 }
 
 export class NpcDriver {
@@ -88,7 +90,7 @@ export class NpcDriver {
       const drag=pressure*aero.spec.cd
       // The speed envelope is scaled by risk below. Keep enough friction
       // for simultaneous braking and steering even at the highest setting.
-      const margin=Math.min(1,(mu<.78 ? .801 : mu<1 ? .874 : .962)/this.risk)
+      const margin=Math.min(1,(mu<.4 ? .801 : mu<.78 ? .855 : mu<1 ? .874 : .962)/this.risk)
       const reserve=(mu<.52 ? .81 : 1)*margin*margin
       const brake=(mu*force*.87*this.risk*reserve+drag)/mass+gravity*grade[j]!
       const limit=lateral*reserve/Math.max(.00025,Math.abs(bend[j]!))
@@ -222,6 +224,9 @@ export class NpcDriver {
     const curve=bend[j]!*2-bend[(j+n-offset)%n]!-bend[(j+offset)%n]!
     const loose=c.center.surface==='mud' || c.center.surface==='ice' || c.center.surface==='snow'
     let lane=this.bias+(loose ? 1.55 : 2.65)*Math.tanh(curve*74)
+    let dry=0
+    for (let k=0;k<8;k++) dry+=this.line.drySide[(j+k)%n]!
+    lane+=Math.max(-2.8,Math.min(2.8,dry*.19))
     // A measured rollout avoids immediately crossing the other grid column
     // on low-grip uphill starts. Release with distance, not a race timer.
     if (this.rollout<32) {

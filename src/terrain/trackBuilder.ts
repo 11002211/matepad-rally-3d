@@ -1,3 +1,4 @@
+import { Ruts } from './ruts'
 import { railHalfWidth, type BoundaryPoint } from '../physics/collision'
 import { trackLandmarks } from '../graphics/trackLandmarks'
 import { environmentProps } from '../graphics/environmentProps'
@@ -23,9 +24,9 @@ function joinNormals(previous: BufferGeometry, next: BufferGeometry) {
   }
 }
 
-function buildRibbon(route: Route, maps: TerrainMaps, pools: Puddles) {
+function buildRibbon(route: Route, maps: TerrainMaps, pools: Puddles, ruts:Ruts) {
   const group = new Group()
-  const material = terrainSurface(route,maps)
+  const material = terrainSurface(route,maps,ruts)
   let first: BufferGeometry | undefined, previous: BufferGeometry | undefined
   // Shared rows across ~200 m chunks allow frustum culling without cracks.
   for (let start = 0; start < route.count; start += 64) {
@@ -39,7 +40,7 @@ function buildRibbon(route: Route, maps: TerrainMaps, pools: Puddles) {
       for (let j = 0; j < stride; j++) {
         const d = belt[j]!
         const x = r.x+r.tz*d, z = r.z-r.tx*d
-        positions.push(x, r.y+crossHeight(d,t), z)
+        positions.push(x, r.y+crossHeight(d,t)+route.relief(i,d), z)
         uv.push(d,t*route.length)
         bends.push(curvature)
         wet.push(Math.abs(d) < 9 ? pools.wetness(x,z) : 0)
@@ -96,6 +97,7 @@ function addFurniture(route: Route, group: Group) {
       place(rails,k,0x929ca1)
     }
   }
+  rails.castShadow=posts.castShadow=rails.receiveShadow=posts.receiveShadow=true
   group.add(rails,posts)
   const grid = new InstancedMesh(unit,material,64)
   const r = route.rows[0]!
@@ -112,6 +114,7 @@ function addFurniture(route: Route, group: Group) {
 
 export class Track {
   private readonly boundary = new Sample()
+  readonly ruts=new Ruts()
   readonly route: Route
   readonly puddles: Puddles
   readonly group: Group
@@ -119,7 +122,7 @@ export class Track {
   constructor(id: TrackId, maps: TerrainMaps, density=1) {
     this.route = new Route(id)
     this.puddles = new Puddles(this.route)
-    this.group = buildRibbon(this.route,maps,this.puddles)
+    this.group = buildRibbon(this.route,maps,this.puddles,this.ruts)
     addFurniture(this.route,this.group)
     this.landmarks = trackLandmarks(this.route,this.group)
     environmentProps(this.route,this.group,density)

@@ -117,6 +117,7 @@ export function lightingAndAtmosphere(world: Scene, car: CarPhysics, camera: Per
   composer.addPass(output)
   let width = 0, height = 0
   function render() {
+    car.track.ruts.flush()
     beams?.()
     contact.update()
     ridge.position.copy(camera.position)

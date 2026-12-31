@@ -38,7 +38,7 @@ const layouts: Record<TrackId, Layout> = {
 
 export const barrierOffset = 10.5
 export const roadEdge = 5.6
-export const belt = [-110,-60,-34,-20,-13,-10.5,-9,-7,-6,-5.6,-5.2,-3,0,3,5.2,5.6,6,7,9,10.5,13,20,34,60,110]
+export const belt = [-110,-60,-34,-20,-13,-10.5,-9,-8,-7,-6.5,-6,-5.6,-5.2,-4,-3,-2,-1,0,1,2,3,4,5.2,5.6,6,6.5,7,8,9,10.5,13,20,34,60,110]
 
 export function crossHeight(d: number, t: number) {
   const edge = Math.max(0, Math.abs(d) - roadEdge)
@@ -70,6 +70,8 @@ export class Route {
   readonly grid = new Map<number, number[]>()
   readonly count: number
   readonly length: number
+  private readonly rough: Float32Array
+  private readonly camber: Float32Array
   constructor(readonly id: TrackId) {
     this.layout = layouts[id]
     const curve = new CatmullRomCurve3(this.layout.plan.map(([x,z]) => new Vector3(x,0,z)), true)
@@ -79,12 +81,25 @@ export class Route {
     curve.updateArcLengths()
     this.length = curve.getLength()
     this.count = Math.ceil(this.length / 3)
+    this.rough=new Float32Array(this.count+1)
+    this.camber=new Float32Array(this.count+1)
     for (let i = 0; i < this.count; i++) {
       const t = i / this.count
       const { x, z } = curve.getPointAt(t)
       const tangent = curve.getTangentAt(t)
       const a = t * Math.PI * 2
       const y = this.layout.elevation * (0.68 * Math.sin(2*a) + 0.25 * Math.sin(5*a) - 0.07 * Math.cos(9*a))
+      // Deterministic heaves, washboard and wheel-line potholes. The
+      // grid and timing line are kept level across the lap seam.
+      const s=t*this.length
+      const fade=Math.max(0,Math.min(1,(Math.min(s,this.length-s)-24)/14))
+      const surface=this.layout.bands[Math.floor(this.band(t))]![1]
+      const dirt=surface==='mud'||surface==='gravel'||surface==='sand'
+      const scale=fade*(dirt ? 1 : surface==='asphalt' ? .42 : .72)
+      const pit=(s+Math.sin(s*.023)*15)%117-41
+      this.rough[i]=scale*(.105*Math.sin(s*.205)+.045*Math.sin(s*.455)+
+        .023*Math.cos(s*.78)-.138*Math.exp(-pit*pit/13))
+      this.camber[i]=scale*(.032*Math.sin(s*.52)+.049*Math.cos(s*.267))
       this.rows.push({ x, y, z, tx: tangent.x, tz: tangent.z })
       // Index a 3x3 neighborhood once, including both sides of the seam.
       for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) {
@@ -94,6 +109,20 @@ export class Route {
       }
     }
     this.rows.push(this.rows[0]!)
+  }
+
+  relief(i:number,d:number) {
+    const a=Math.abs(d)
+    if (a>9) return 0
+    const weight=Math.min(1,Math.max(0,(7-a)*.65))
+    let h=(this.rough[i]!+this.camber[i]!*Math.min(1,Math.max(-1,d*.69)))*weight
+    if (this.id==='snowyMountain' && a>4.3) {
+      const crest=Math.max(0,1-Math.abs(a-6.5)/2.2)
+      const phase=2*Math.PI*i/this.count
+      const powder=.23+.078*Math.sin(phase*89+d)+.054*Math.sin(phase*173+d)
+      h+=crest*crest*(3-2*crest)*powder
+    }
+    return h
   }
 
   // Signed inverse radius over a 12 m chord. Positive bends toward +d.
@@ -130,12 +159,15 @@ export class Route {
     const tx = a.tx + (b.tx - a.tx)*u, tz = a.tz + (b.tz - a.tz)*u
     const d = (x - a.x - u*(b.x-a.x))*tz - (z - a.z - u*(b.z-a.z))*tx
     const t = (index + u) / this.count
-    const slope = (b.y-a.y) * this.count / this.length
-    const crown = (crossHeight(d + .05,t) - crossHeight(d - .05,t)) * 10
+    const h0=this.relief(index,d), h1=this.relief(index+1,d)
+    const slope = (b.y-a.y+h1-h0) * this.count / this.length
+    const crown = (crossHeight(d+.05,t)-crossHeight(d-.05,t)
+      +(1-u)*(this.relief(index,d+.05)-this.relief(index,d-.05))
+      +u*(this.relief(index+1,d+.05)-this.relief(index+1,d-.05)))*10
     out.ny = 1 / Math.sqrt(1 + slope*slope + crown*crown)
     out.nx = -(slope*tx + crown*tz) * out.ny
     out.nz = -(slope*tz - crown*tx) * out.ny
-    out.y = a.y + u*(b.y-a.y) + crossHeight(d,t)
+    out.y = a.y + u*(b.y-a.y) + crossHeight(d,t)+h0+(h1-h0)*u
     out.distance = d
     out.progress = t
     out.barrier = barrierOffset - Math.abs(d)

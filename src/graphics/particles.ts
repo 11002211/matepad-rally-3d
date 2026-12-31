@@ -2,8 +2,8 @@ import { damageFx } from '../vehicles/damageFx'
 import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Points, ShaderMaterial } from 'three'
 import type { CarPhysics } from '../physics/carPhysics'
 
-const capacity = 768
-const spray = 448
+const capacity = 1816
+const spray = 1072
 
 export function particles(car: CarPhysics, fleet: CarPhysics[]) {
   const rain = car.track.route.id==='rainyMudForest'
@@ -53,7 +53,8 @@ export function particles(car: CarPhysics, fleet: CarPhysics[]) {
   const points = new Points(geometry,material)
   points.frustumCulled = false
   points.renderOrder = 4
-  let cursor = 0, emission = 0
+  let cursor = 0
+  const emission=new Float32Array(fleet.length), water=new Uint8Array(fleet.length*4)
   function emit(x:number,y:number,z:number,color:number,size:number,lifetime:number,
     vx:number,vy:number,vz:number,isSmoke=false) {
     const i = cursor, k = i*3
@@ -84,19 +85,30 @@ export function particles(car: CarPhysics, fleet: CarPhysics[]) {
       if (fleet[i]!.model.visible) sparks(fleet[i]!)
       vents[i]!(dt)
     }
-    emission += dt*Math.min(90,car.speed*3)
-    if (emission>=1) {
-      emission--
+    for (let f=0;f<fleet.length;f++) {
+      const c=fleet[f]!
+      if (!c.model.visible || (c.x-car.x)**2+(c.z-car.z)**2>90*90) continue
+      emission[f]!+=dt*Math.min(f ? 27 : 85,c.speed*3.3)
+      if (emission[f]!<1) continue
+      emission[f]!--
       for (let j=0;j<4;j++) {
-        const w = car.wheels[j]!, m = w.q.surface
-        if (!w.load || car.speed<2 || (j<2 && !w.q.water)) continue
-        const splash = w.q.water>0, mud = m==='mud', snow = m==='snow'
+        const w=c.wheels[j]!, m=w.q.surface
+        const splash=w.q.water>.02, mud=m==='mud', snow=m==='snow'
+        const entry=splash && !water[f*4+j]
+        water[f*4+j]=splash ? 1 : 0
+        if (!w.load || c.speed<2 || (j<2 && !splash)) continue
         if (!splash && !mud && !snow && m!=='gravel' && m!=='sand') continue
-        const color = splash ? 0xa4cfe5 : mud ? 0x60432e : snow ? 0xf4fbff : 0xc6ae88
-        const size = splash ? .14 : mud ? .105 : snow ? .34 : .57
-        const lift = Math.min(5,car.speed*.18)*(splash ? 1.35 : 1)
-        emit(w.x,w.q.y+.09,w.z,color,size,.4+random()*.39,
-          random()*3-1.5-car.vx*.1,1+random()*lift,random()*3-1.5-car.vz*.1)
+        const side=j%2===0 ? 1 : -1
+        const color=splash ? 0xc2e4fa : mud ? 0x62442b : snow ? 0xf4fbff : 0xc6ae88
+        const bursts=splash ? (entry ? 21 : f ? 2 : 5) : (snow||mud) && !f ? 3 : 1
+        const force=Math.min(1,c.speed/23)
+        for (let k=0;k<bursts;k++) {
+          const size=splash ? (k%4 ? .075+random()*.13 : .46) : mud ? .08+random()*.1 : snow ? .18+random()*.62 : .63
+          const out=side*(.5+force*(splash ? 6 : 2.8)*random())
+          const v=force*(splash ? 7.3 : 4.4)*random()
+          emit(w.x,w.q.y+.1,w.z,color,size,.31+random()*.45,
+            out*Math.cos(c.yaw)+c.vx*.21,1+v,-out*Math.sin(c.yaw)+c.vz*.21)
+        }
       }
     }
     for (let i=0;i<count;i++) {
@@ -109,10 +121,10 @@ export function particles(car: CarPhysics, fleet: CarPhysics[]) {
           positions[k+2]=car.z+random()*30-15
           life[i]=1
           sizes[i]=rain ? -.38 : .069
-          alpha[i]=rain ? .39 : .8
+          alpha[i]=rain ? .47 : .87
           tint.setHex(rain ? 0xc5deff : 0xffffff).toArray(colors,k)
         }
-        positions[k]! += dt*(rain ? 1.7 : .6)
+        positions[k]! += dt*(rain ? 1.7 : .98+.78*Math.sin(i+car.track.puddles.time.value*2.3))
         positions[k+1]! -= dt*(rain ? 15 : 1.3)
       } else if (life[i]!>0) {
         life[i]! -= dt
@@ -131,6 +143,8 @@ export function particles(car: CarPhysics, fleet: CarPhysics[]) {
     pos.needsUpdate = rgb.needsUpdate = radius.needsUpdate = opacity.needsUpdate = true
   }
   function reset() {
+    emission.fill(0)
+    water.fill(0)
     life.fill(0)
     alpha.fill(0)
     opacity.needsUpdate = true
