@@ -55,7 +55,29 @@ function flipped(g: BufferGeometry, rest: Float32Array, bad:Uint8Array, weld:Uin
   return unsafe
 }
 
+// Each draw batches many disconnected panels. Find connected components
+// once, welding coincident corners before joining indexed or soup faces.
+function connected(g:BufferGeometry,weld:Uint32Array) {
+  const parent=weld.slice(), index=g.index
+  function root(i:number) {
+    while (parent[i]!==i) {
+      parent[i]=parent[parent[i]!]!
+      i=parent[i]!
+    }
+    return i
+  }
+  const n=index ? index.count : parent.length
+  for (let i=0;i<n;i+=3) {
+    const a=root(index ? index.getX(i) : i)
+    parent[root(index ? index.getX(i+1) : i+1)]=a
+    parent[root(index ? index.getX(i+2) : i+2)]=a
+  }
+  for (let i=0;i<parent.length;i++) parent[i]=root(i)
+  return parent
+}
+
 class Panel {
+  private readonly island:Uint32Array
   private readonly bad:Uint8Array
   private readonly weld:Uint32Array
   readonly before: Float32Array
@@ -85,6 +107,7 @@ class Panel {
       this.normals[j+1] = n.getY(i)
       this.normals[j+2] = n.getZ(i)
     }
+    this.island=connected(geometry,this.weld)
     geometry.computeBoundingSphere()
     geometry.boundingSphere!.radius += .45
   }
@@ -114,9 +137,9 @@ class Panel {
       if (r >= 1) continue
       const weight = (1-r)*(1-r)*(1+2*r)
       const crush = depth*weight*(1+.11*Math.sin(17*dy+5*(dz*nx-dx*nz)))
-      const fold = Math.sin(12*(dx*nz-dz*nx)+dy*6)
+      const fold = Math.sin(8*(dx*nz-dz*nx)+dy*5)
       const u = p.getX(i)-x+nx*crush
-      const v = p.getY(i)-y+crush*(.23*fold+.33*dy+.11)
+      const v = p.getY(i)-y+crush*(.18*fold+.29*dy+.09)
       const w = p.getZ(i)-z+nz*crush
       // Bound accumulated crush against the original panel, including repeat contacts.
       const cap = Math.min(1,maxDent/Math.sqrt(u*u+v*v+w*w+1e-12))
@@ -127,9 +150,14 @@ class Panel {
     // Limit only vertices of faces that would invert, including coincident
     // UV seams. Tiny trim triangles must not veto the whole crush zone.
     for (let k = 0; k<14 && flipped(this.geometry,this.rest,this.bad,this.weld); k++) {
+      // If local relaxation cannot untangle a face, restore only its
+      // connected island. A thin fender cannot cancel a separate valance.
+      if (k===13) {
+        for (let i=0;i<p.count;i++) if (this.bad[this.weld[i]!]) this.bad[this.island[i]!]=1
+      }
       const keep=k<9 ? .55 : 0
       for (let i = 0; i < p.count; i++) {
-        if (k!==13 && !this.bad[this.weld[i]!]) continue
+        if (!this.bad[k===13 ? this.island[i]! : this.weld[i]!]) continue
         const j = 3*i
         p.setXYZ(i,
           p.getX(i)*keep+this.before[j]!*(1-keep),

@@ -78,6 +78,9 @@ export class NpcDriver {
     const cl=aero.spec.clFront+aero.spec.clRear
     const liveLoad=weight+aero.front+aero.rear
     const liveCapacity=c.grip*liveLoad/mass
+    // At near-limit entry speeds reserve more tire force for trail
+    // braking. Late straight-line stops can cost seconds on the outside rail.
+    const braking=.87-.1*Math.max(0,Math.min(1,(this.risk-.91)/.058))
     let v2=6400
     for (let k=horizon;k>=0;k--) {
       const j=(i+k)%n, road=material[j]!
@@ -92,7 +95,7 @@ export class NpcDriver {
       // for simultaneous braking and steering even at the highest setting.
       const margin=Math.min(1,(mu<.4 ? .801 : mu<.78 ? .826 : mu<1 ? .874 : .962)/this.risk)
       const reserve=(mu<.52 ? .81 : 1)*margin*margin
-      const brake=(mu*force*.87*this.risk*reserve+drag)/mass+gravity*grade[j]!
+      const brake=(mu*force*braking*this.risk*reserve+drag)/mass+gravity*grade[j]!
       const limit=lateral*reserve/Math.max(.00025,Math.abs(bend[j]!))
       v2=Math.min(limit,v2+2*ds*Math.max(.35,brake),6400)
     }
