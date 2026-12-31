@@ -57,7 +57,7 @@ for (const p of all) for (const slope of [0,.06]) {
   }
 }
 check(drift<.02,'Rest drift '+drift)
-console.log('1. Standstill: 600 ticks x 11 profiles x 2 grades; nonfinite=0; max displacement='+drift.toFixed(6)+' m')
+console.log('1. Standstill: 600 ticks x '+all.length+' profiles x 2 grades; nonfinite=0; max displacement='+drift.toFixed(6)+' m')
 
 function stop(p:VehicleSpec,id:SurfaceId) {
   const c=makeCar(p,new Road(id))
@@ -84,7 +84,7 @@ for (const p of all) {
   if (p===profiles.compact) compact=[a,g,m,s].map(x=>x.distance.toFixed(2)).join('/')
 }
 check(minDrag>1.15,'Insufficient mud drag '+minDrag)
-console.log('2. 100-0 km/h: 11/11 passed; compact asphalt/gravel/mud/snow='+compact+' m; min mud/snow drag='+minDrag.toFixed(3)+'x')
+console.log('2. 100-0 km/h: '+all.length+'/'+all.length+' passed; compact asphalt/gravel/mud/snow='+compact+' m; min mud/snow drag='+minDrag.toFixed(3)+'x')
 
 let maxRatio=0, maxEllipse=0, samples=0
 for (const mat of Object.values(surfaces)) for (const load of [800,3200,7500]) {
@@ -136,4 +136,19 @@ for (const p of all) for (const deg of [12,30,45,70,90,125,160]) {
   if (p===profiles.compact && deg===45) example=before.toFixed(1)+' -> '+after.toFixed(1)
   impacts++
 }
-console.log('4. Barrier 180 km/h: '+impacts+'/77 finite, no energy gain; max crossing='+worst.toFixed(6)+' m; compact 45 deg KE='+example+' J')
+console.log('4. Barrier 180 km/h: '+impacts+'/'+(7*all.length)+' finite, no energy gain; max crossing='+worst.toFixed(6)+' m; compact 45 deg KE='+example+' J')
+
+// Contact recovery uses the same throttle and gearbox for all vehicles.
+let clearTime=0
+for (const profile of all) for (const axis of [-1,1]) {
+  const road=new Road('asphalt',0,10.5)
+  const car=makeCar(profile,road)
+  car.resetMotion(road.plane-car.halfLength-railHalfWidth,0,Math.PI/2)
+  const gas={...rest,gas:true,wheel:axis}
+  let tick=0
+  for (;tick<600 && road.plane-car.x<5;tick++) car.integrate(dt,gas)
+  finite(car)
+  check(tick<600,'Pinned against rail '+profile.mass)
+  clearTime=Math.max(clearTime,tick*dt)
+}
+console.log('5. Pinned nose recovery: '+(all.length*2)+' tests; longest time to clear 5 m = '+clearTime.toFixed(3)+' s')

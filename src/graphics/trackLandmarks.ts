@@ -67,7 +67,7 @@ export function trackLandmarks(route: Route, group: Group) {
     if (i%4===0) for (const sign of [-1,1]) {
       const d = sign*6.52
       pose.rotation.set(0,Math.atan2(a.tx,a.tz),0,'YXZ')
-      pose.position.set(a.x+a.tz*d,a.y+crossHeight(d,t)+.46,a.z-a.tx*d)
+      pose.position.set(a.x+a.tz*d,a.y+crossHeight(d,t)+route.relief(i,d)+.46,a.z-a.tx*d)
       pose.scale.set(.16,1.02,.12)
       posts.add(pose,0xf5f3e8)
       pose.position.y += .29
@@ -83,8 +83,8 @@ export function trackLandmarks(route: Route, group: Group) {
     // Use the actual offset chord endpoints so the ribs follow pitch and
     // curvature instead of cutting across the inside of a corner.
     const d = Math.sign(bend)*(roadEdge+.055)
-    const x = a.x+a.tz*d, z = a.z-a.tx*d, y = a.y+crossHeight(d,t)
-    const dx = b.x+b.tz*d-x, dz = b.z-b.tx*d-z, dy = b.y-a.y
+    const x = a.x+a.tz*d, z = a.z-a.tx*d, y = a.y+crossHeight(d,t)+route.relief(i,d)
+    const dx = b.x+b.tz*d-x, dz = b.z-b.tx*d-z, dy = b.y-a.y+route.relief(i+1,d)-route.relief(i,d)
     const length = Math.hypot(dx,dy,dz)
     pose.rotation.set(-Math.atan2(dy,Math.hypot(dx,dz)),Math.atan2(dx,dz),0,'YXZ')
     pose.scale.set(.51,.064,length*.5-.006)

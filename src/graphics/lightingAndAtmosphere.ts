@@ -1,3 +1,4 @@
+import { biomes } from './biomes'
 import {
   DirectionalLight, FogExp2, HemisphereLight, Mesh, SpotLight,
   HalfFloatType, UnsignedByteType, WebGLRenderTarget, Vector2, Vector3,
@@ -16,7 +17,7 @@ import { contactShadow } from '../vehicles/contactShadow'
 export { contactShadow } from '../vehicles/contactShadow'
 
 const skies = {
-  sunsetAsphaltMeadow: { sun:0xffc074, power:6.1, dir:[9,6.2,16], sky:0x89b4f5,
+  sunsetAsphaltMeadow: { sun:0xffc074, power:6.1, dir:[7.3,5.5,16], sky:0x89b4f5,
     haze:0x998e82, density:.0058, exposure:.94, ibl:.47, bounce:.5 },
   rainyMudForest: { sun:0xffeed7, power:2.75, dir:[6,15,-4], sky:0x91b9e7,
     haze:0x758999, density:.012, exposure:.95, ibl:.68, bounce:.74 },
@@ -71,6 +72,7 @@ export function lightingAndAtmosphere(world: Scene, car: CarPhysics, camera: Per
   renderer: WebGLRenderer) {
   const p = skies[car.track.route.id], gfx = car.settings.graphics
   const pc=gfx.pcMode
+  const land=biomes(car.track,pc,{auto:pc ? 1 : .72,high:1,medium:.63,low:.3}[gfx.foliage])
   const beams=pc ? projectors(car) : undefined
   const exposure = renderer.toneMappingExposure
   renderer.toneMappingExposure = p.exposure
@@ -119,6 +121,7 @@ export function lightingAndAtmosphere(world: Scene, car: CarPhysics, camera: Per
   composer.addPass(output)
   let width = 0, height = 0
   function render() {
+    land(car.x,car.z,car.track.puddles.time.value)
     car.track.ruts.flush()
     beams?.()
     contact.update()

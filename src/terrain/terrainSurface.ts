@@ -237,10 +237,11 @@ export function terrainSurface(route: Route, maps: TerrainMaps, ruts:Ruts) {
         albedo*=1.+ridge*.37*nearRoad;
         relief.rg+=vec2(rightDepth-leftDepth,(tread-.5)*pressed)*.125*nearRoad;
       }
-      albedo*=mix(vec3(1.),vec3(.64,.82,.44),hill*${id==='snowyMountain' ? '0.' : '1.'});
+      albedo*=mix(vec3(1.),vec3(.46,.63,.26),hill*${id==='snowyMountain' ? '0.' : '1.'});
       diffuseColor.rgb *= albedo*(1.-.46*wet);
     `).replace('#include <roughnessmap_fragment>', `
       float roughnessFactor = clamp(mix(relief.a-.21*wear*mask.x-.22*pressed,.115,wet),.11,1.);
+      roughnessFactor=mix(roughnessFactor,.97,hill);
     `).replace('#include <normal_fragment_maps>', `
       vec2 slope = relief.rg * 2.0 - 1.0;
       normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x,0.,-slope.y) * (1.28+.44*nearRoad-.87*wet));
