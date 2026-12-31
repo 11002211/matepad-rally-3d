@@ -89,10 +89,10 @@ export class GhostCar {
 
   // Called once at a valid PB crossing. Quota failure still permits a
   // session replay. Never replace a clean run with a truncated recording.
-  save(seconds: number) {
+  save(seconds: number, finish=this.current) {
     this.root.visible=false
-    if (!this.current || (this.lap && this.lap.duration<=seconds)) return false
-    const encoded=this.recorder.encode(seconds,this.current)
+    if (!finish || (this.lap && this.lap.duration<=seconds)) return false
+    const encoded=this.recorder.encode(seconds,finish)
     const lap=GhostLap.decode(encoded)
     if (!encoded || !lap) {
       this.lap=null

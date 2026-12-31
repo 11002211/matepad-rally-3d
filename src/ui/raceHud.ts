@@ -96,7 +96,7 @@ export function raceHud(feedback:RaceFeedback,camera:PerspectiveCamera,again:()=
     }
     lap.textContent=`Lap ${p.laps+1}/${defaultRace.laps}`
     rank.textContent=`P${race.position} / ${race.entries.length}`
-    timing.textContent=(p.valid?'LAP   ':'RESET ')+clock(p.next?race.time-p.start:0)+'\nBEST  '+clock(p.best)
+    timing.textContent=(p.valid?'LAP   ':'VOID  ')+clock(p.next?race.time-p.start:0)+'\nBEST  '+clock(p.best)
     signal.textContent=race.time<0?String(Math.ceil(-race.time)):race.time<.86?'GO!':race.wrong>.7?'WRONG WAY':''
     ctx.clearRect(0,0,300,200)
     ctx.lineWidth=6

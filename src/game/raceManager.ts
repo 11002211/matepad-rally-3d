@@ -136,6 +136,10 @@ export class RaceManager {
     const c=this.player.car
     const r=c.track.route.rows[Math.floor(c.center.progress*c.track.route.count)]!
     this.wrong=c.vx*r.tx+c.vz*r.tz< -2 ? this.wrong+dt : 0
+    if (this.wrong>.7 && this.player.next && !this.finished) {
+      this.player.valid=false
+      this.player.recovered=true
+    }
     if (firstFinish && this.finished && !c.settings.testMode) {
       const rank=this.position
       this.reward=rank===1 || rank===2 || rank===3 ? podiumCredits[rank] : 0

@@ -13,6 +13,9 @@ export class RaceFeedback {
   private pb=Infinity
   private start=0
   private gate=-1
+  private previousTime=0
+  private readonly previous={x:0,y:0,z:0,yaw:0}
+  private readonly atLine={x:0,y:0,z:0,yaw:0}
   private complete=false
   sector=0
   delta=NaN
@@ -47,7 +50,24 @@ export class RaceFeedback {
   // compared against a single complete clean lap including its finish.
   update() {
     const race=this.race, p=race.player
-    if (this.complete || !p.next) return
+    if (this.complete) return
+    const prev=this.previous, line=this.atLine, car=p.car
+    // Gate crossings can fall anywhere inside the 120 Hz step. Use the
+    // same interpolated pose at the end of a lap and the next lap start.
+    if (p.next-1!==this.gate && (p.next-1)%gates===0) {
+      const f=Math.max(0,Math.min(1,(p.crossing-this.previousTime)/Math.max(.000001,race.time-this.previousTime)))
+      line.x=prev.x+(car.x-prev.x)*f
+      line.y=prev.y+(car.y-prev.y)*f
+      line.z=prev.z+(car.z-prev.z)*f
+      const yaw=car.yaw-prev.yaw
+      line.yaw=prev.yaw+Math.atan2(Math.sin(yaw),Math.cos(yaw))*f
+    }
+    this.previousTime=race.time
+    prev.x=car.x
+    prev.y=car.y
+    prev.z=car.z
+    prev.yaw=car.yaw
+    if (!p.next) return
     const gate=p.next-1
     if (!p.valid) this.ghost.invalidate()
     if (gate!==this.gate) {
@@ -66,7 +86,7 @@ export class RaceFeedback {
           this.benchmark.set(this.splits)
           this.newBest=true
           const stored=this.records.saveBest(this.name,elapsed,this.splits)
-          const replay=this.ghost.save(elapsed)
+          const replay=this.ghost.save(elapsed,line)
           this.recordsSaved &&= stored && replay
         }
       }
@@ -81,7 +101,7 @@ export class RaceFeedback {
       }
       if (gate%gates===0) {
         this.start=p.start
-        this.ghost.start(p.car)
+        this.ghost.start(line)
       }
     }
     this.ghost.update(race.time-this.start,p.car)

@@ -44,7 +44,7 @@ export function raceResults(feedback:RaceFeedback, again:()=>void, exit:()=>void
         row.insertCell().textContent=clock(entry.bestLap)
       }
       local.querySelector('p')!.textContent=!feedback.recordsSaved ? 'Storage full or recording limit reached.' :
-        race.player.recovered ? 'Recovery used · race unranked' : !top.length ? 'No stored results' : 'Sorted by total race time'
+        race.player.recovered ? 'Invalid lap · race unranked' : !top.length ? 'No stored results' : 'Sorted by total race time'
     }
     for (let i=0;i<rows.length;i++) {
       const row=rows[i]!, e=race.order[i]!
