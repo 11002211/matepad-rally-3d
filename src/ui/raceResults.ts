@@ -1,3 +1,4 @@
+import type { Leaderboards } from '../game/leaderboards'
 import type { RaceFeedback } from '../game/raceFeedback'
 import { vehicleName } from '../config/economy'
 
@@ -36,13 +37,7 @@ export function raceResults(feedback:RaceFeedback, again:()=>void, exit:()=>void
       const local=box.querySelector('.local-times')!
       local.querySelector('small')!.textContent='TOP 5  /  '+(c.settings.testMode?'TEST MODE':'CAREER')
       const top=feedback.records.top()
-      for (const entry of top) {
-        const row=local.querySelector('tbody')!.insertRow()
-        row.insertCell().textContent=String(row.sectionRowIndex+1)
-        row.insertCell().textContent=entry.vehicle
-        row.insertCell().textContent=clock(entry.total)
-        row.insertCell().textContent=clock(entry.bestLap)
-      }
+      fillRows(local,top)
       local.querySelector('p')!.textContent=!feedback.recordsSaved ? 'Storage full or recording limit reached.' :
         race.player.recovered ? 'Invalid lap · race unranked' : !top.length ? 'No stored results' : 'Sorted by total race time'
     }
@@ -57,4 +52,27 @@ export function raceResults(feedback:RaceFeedback, again:()=>void, exit:()=>void
     }
   }
   return {box,refresh}
+}
+
+function fillRows(host:Element,rows:ReturnType<Leaderboards['top']>) {
+  const body=host.querySelector('tbody')!
+  for (const entry of rows) {
+    const row=body.insertRow()
+    row.insertCell().textContent=String(row.sectionRowIndex+1)
+    row.insertCell().textContent=entry.vehicle
+    row.insertCell().textContent=clock(entry.total)
+    row.insertCell().textContent=clock(entry.bestLap)
+  }
+}
+
+export function trackTimes(panel:HTMLElement,records:Leaderboards,label:string,test:boolean) {
+  panel.innerHTML=`<section class="local-times"><small></small><h3></h3>
+    <table><thead><tr><th>#</th><th>Vehicle</th><th>Total</th><th>Best lap</th></tr></thead>
+    <tbody></tbody></table><p></p></section>`
+  const best=records.best(), top=records.top()
+  panel.querySelector('small')!.textContent=test ? 'TEST MODE' : 'CAREER'
+  panel.querySelector('h3')!.textContent=label
+  fillRows(panel,top)
+  panel.querySelector('p')!.textContent=best ? 'Lap PB  '+clock(best.time)+' · '+best.vehicle :
+    'Complete a clean lap to set your first record.'
 }

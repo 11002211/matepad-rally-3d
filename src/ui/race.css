@@ -77,3 +77,13 @@
   #drive .timing { font-size:12px; padding:.45em .7em; top:4.8em }
   #drive .timing canvas { width:95px }
 }
+#times { margin-left:auto; margin-right:.65em; color:#93f8d5; background:#163733; border-radius:.55em; padding:.72em 1em; font-weight:800 }
+#panel .local-times { font-variant-numeric:tabular-nums; margin-top:1em }
+#panel .local-times small { color:#ff986f; letter-spacing:.16em; font-weight:bold }
+#panel .local-times table { width:100%; text-align:left; border-collapse:collapse }
+#panel .local-times :is(th,td) { border-bottom:var(--line); padding:.75em .3em }
+#panel .local-times td:first-child { color:#ffd681; font-weight:bold }
+@media(max-width:600px) {
+  #times { padding:.55em; font-size:.8em }
+  #panel .local-times table { font-size:.88em }
+}

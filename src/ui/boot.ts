@@ -1,5 +1,5 @@
 import { Leaderboards } from '../game/leaderboards'
-import { clock } from './raceResults'
+import { clock, trackTimes } from './raceResults'
 import { garageModal } from './garageModal'
 import { addSettings } from './settingsModal'
 import { entries as vehicles, vehicleName, type GarageId } from '../config/economy'
@@ -76,7 +76,7 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
     <div class="loading" role="status"><progress max="100"></progress><span></span></div>
     <section class="tracks" aria-label="Tracks">
       <div class="row"><h2>Track selection</h2>
-        <button id="random">${icon('dice')} Random</button>
+        <button id="times" hidden>Top 5</button><button id="random">${icon('dice')} Random</button>
       </div>
       <div class="cards">${trackIds.map(trackCard).join('')}</div>
     </section>
@@ -110,6 +110,7 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
 
   function select(id: TrackId) {
     selected = id
+    el('#times').hidden=!new Leaderboards(id,settings.testMode).best()
     const track = tracks[id]
     el('#number').textContent = `Track 0${trackIds.indexOf(id) + 1}`
     el('h1').textContent = track.label
@@ -165,10 +166,10 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
     el('#credits').textContent = credits.toLocaleString('en-US')
     test.hidden = !settings.testMode
     for (const card of cards) {
-      const best=new Leaderboards(card.dataset.track!,settings.testMode).best()
+      const records=new Leaderboards(card.dataset.track!,settings.testMode), best=records.best(), first=records.top()[0]
       const record=card.querySelector<HTMLElement>('.track-pb')!
       record.hidden=!best
-      if (best) record.textContent=(settings.testMode?'TEST':'PB')+'  '+clock(best.time)+' · '+best.vehicle
+      if (best) record.textContent=(settings.testMode?'TEST':'PB')+'  '+clock(best.time)+(first?' · #1 '+clock(first.total):' · '+best.vehicle)
     }
     el('.brand').classList.toggle('desktop',settings.graphics.pcMode)
     for (const button of profiles) {
@@ -269,6 +270,11 @@ export function mountBoot(root: HTMLElement, settings: Settings, career: Career,
     else openSettings('random')
   }
   el('#random').onclick = shuffle
+  el('#times').onclick=()=>{
+    el('#panel-title').textContent='Local Top 5'
+    trackTimes(panel,new Leaderboards(selected,settings.testMode),tracks[selected].label,settings.testMode)
+    dialog.showModal()
+  }
 
   const loading = el('.loading')
   function progress(percent: number) {
