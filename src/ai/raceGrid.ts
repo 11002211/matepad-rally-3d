@@ -1,5 +1,5 @@
 import type { Group, Scene } from 'three'
-import { vehicles, type VehicleId } from '../config/economy'
+import { entries, type GarageId } from '../config/economy'
 import { defaultRace } from '../config/modes'
 import { CarPhysics } from '../physics/carPhysics'
 import { contactShadow } from '../graphics/lightingAndAtmosphere'
@@ -7,14 +7,21 @@ import { TireTracks } from '../terrain/tireTracks'
 import { vehicleLights } from '../vehicles/vehicleLights'
 import { NpcDriver, racingLine } from './npcDriver'
 
-export function raceGrid(player:CarPhysics, world:Scene, catalog:(id:VehicleId,mutable:boolean)=>Group) {
-  const pool=(Object.keys(vehicles) as VehicleId[]).filter(id=>id!==player.model.name)
+export function raceGrid(player:CarPhysics, world:Scene, catalog:(id:GarageId,mutable:boolean)=>Group) {
+  const pool=(Object.keys(entries) as GarageId[]).filter(id=>id!==player.model.userData.entryId)
+  // Seed the front row with genuine contenders. Pick before the start,
+  // never adjust performance to match the player's position or lap time.
+  const seeds:GarageId[]=player.track.route.id==='sunsetAsphaltMeadow'
+    ? ['sport','comet','asti','coupe'] : ['asti','comet','sport','wagon']
+  for (let i=seeds.length-1;i>=0;i--) if (!pool.includes(seeds[i]!)) seeds.splice(i,1)
   const cars=[player], line=racingLine(player.track)
   const settings={...player.settings,controls:{...player.settings.controls,sensitivity:1}}
   const trails=new TireTracks()
   world.add(trails.group)
   const rivals=Array.from({length:defaultRace.totalVehicles-1},(_,slot)=>{
-    const id=pool.splice(Math.floor(Math.random()*pool.length),1)[0]!
+    const pick=slot<3 ? seeds.splice(Math.floor(Math.random()*seeds.length),1)[0]! :
+      pool[Math.floor(Math.random()*pool.length)]!
+    const id=pool.splice(pool.indexOf(pick),1)[0]!
     const car=new CarPhysics(catalog(id,true),player.track,settings)
     cars.push(car)
     car.reset(line.n-2-slot,slot%2 ? -2.25 : 2.25)

@@ -15,6 +15,10 @@ interface Road extends Boundary {
 interface Steering { sensitivity:number; maxWheelAngleDeg:number }
 const clamp = (x:number, limit:number) => Math.max(-limit,Math.min(limit,x))
 
+// Keep enough front lock for the tires to reach their working slip angle
+// at speed. Both human and AI rack inputs use this same physical limit.
+export const steeringLock=(speed:number)=>.56/(1+.0049*speed*speed)
+
 // The model origin is the nominal ground point beneath the CG. +z is forward,
 // +x left. Positive pitch raises the nose and positive roll raises the left.
 export class Dynamics<W extends Wheel = Wheel> {
@@ -33,6 +37,9 @@ export class Dynamics<W extends Wheel = Wheel> {
   pitchRate=0; rollRate=0
   steer=0; speed=0; wheelRotation=0
   grip=0
+  private pinned=0
+  private reverseOut=0
+  private readonly escape={gas:false,brake:true}
   get rpm() { return this.drivetrain.rpm }
   get gear() { return this.drivetrain.gear }
 
@@ -58,6 +65,7 @@ export class Dynamics<W extends Wheel = Wheel> {
     this.vx=this.vy=this.vz=this.speed=this.spin=0
     this.pitchRate=this.rollRate=this.steer=this.wheelRotation=0
     this.grip=surfaces[q.surface].D
+    this.pinned=this.reverseOut=0
     this.drivetrain.reset()
     this.aero.update(0,0)
     for (let i=0;i<4;i++) {
@@ -92,11 +100,28 @@ export class Dynamics<W extends Wheel = Wheel> {
     this.speed=Math.sqrt(speed2)
     const axis=clamp(+input.left- +input.right+input.wheel,1)
     this.wheelRotation=axis*this.steering.maxWheelAngleDeg*Math.PI/180
-    const lock=.56/(1+.0085*forward*forward)
+    // If the nose is pinned and the driver is asking to turn out under
+    // power, back out briefly using the regular gearbox. Lifting cancels.
+    const inward=this.center.bx*s+this.center.bz*c
+    const trapped=this.center.barrier<this.halfLength+.22 && inward<-.51
+    const requested=input.gas && !input.brake && !input.handbrake && Math.abs(axis)>.24
+    this.pinned=requested && trapped && this.speed<1.4 ? this.pinned+dt : 0
+    if (!requested || inward>-.29 || this.center.barrier>6.4) this.reverseOut=0
+    else if (this.pinned>.32 && !this.reverseOut) {
+      this.reverseOut=2.35
+      this.pinned=0
+    }
+    const backing=this.reverseOut>0
+    if (backing) this.reverseOut=Math.max(0,this.reverseOut-dt)
+    const lock=steeringLock(forward)
     const align=clamp(side/Math.max(8,this.speed),.2)
-    const target=lock*clamp(axis*this.steering.sensitivity,1)+align*.12*(1-Math.abs(axis))
-    this.steer+=clamp((target-this.steer)*dt*(axis ? 5+.05*this.spec[3]! : 13),dt*1.85)
-    const drive=this.drivetrain.step(dt,input,forward,this.wheels,power)
+    const target=lock*clamp(axis*(backing ? -1 : 1)*this.steering.sensitivity,1)+align*.12*(1-Math.abs(axis))
+    this.steer+=clamp((target-this.steer)*dt*(axis ? 8+.065*this.spec[3]! : 13),dt*1.85)
+    // Progressively unload the driven tires at high lateral demand.
+    const turn=Math.min(1,Math.abs(this.steer)*speed2/(this.suspension.base*14))
+    const reserve=Math.max(0,Math.min(1,(this.speed-10)/12))
+    const drive=this.drivetrain.step(dt,backing ? this.escape : input,forward,this.wheels,
+      power*(1-reserve*turn*turn*(this.profile.bias>.7 ? .52 : .28)))
     this.sampleWheels(dt,s,c,forward,side)
     const roadPitch=-(this.center.nz*c+this.center.nx*s)/this.center.ny
     const aero=this.aero, axle=this.suspension
@@ -150,7 +175,7 @@ export class Dynamics<W extends Wheel = Wheel> {
     const assist=grounded*Math.min(1,this.speed/12)*(input.handbrake ? .12 : 1)
     const yawLimit=capacity/(this.mass*Math.max(6,this.speed))
     const desired=clamp(forward*this.steer/axle.base,yawLimit)
-    const correction=(desired-this.spin)*(this.grip>1 ? 5 : 2.6)+align*3
+    const correction=(desired-this.spin)*(this.grip>1 ? 7.4 : 3.3)+align*3
     this.spin=clamp(this.spin+(yawTorque/this.inertia-.55*this.spin+assist*correction)*dt,4)
     if (!drive && this.speed<.8 && grounded>.45 && Math.abs(this.spin)<.12) {
       // Static contact can balance hill force up to the available traction.

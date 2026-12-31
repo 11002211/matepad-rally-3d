@@ -1,3 +1,4 @@
+import { steeringLock } from '../physics/dynamics'
 import type { CarPhysics, Controls } from '../physics/carPhysics'
 import { peakMu, surfaces, type Surface } from '../physics/surfaces'
 import { Sample } from '../terrain/route'
@@ -50,8 +51,8 @@ export class NpcDriver {
   private blocked=false
   constructor(readonly car: CarPhysics, private line: ReturnType<typeof racingLine>, slot:number) {
     const level = car.settings.gameplay.difficulty
-    this.risk = ({competitive:.76,pro:.87,legend:.96}[level])*(1-slot*.012)
-    this.errors = (.01+slot*.002)*(level==='legend' ? .15 : level==='pro' ? .5 : 1)
+    this.risk = ({competitive:.905,pro:.954,legend:.993}[level])*(1-slot*.004)
+    this.errors = (.006+slot*.001)*(level==='legend' ? .15 : level==='pro' ? .5 : 1)
     this.bias = (slot-2)*.32
     this.column=this.lane=car.center.distance
     // Drivers react independently to the green lights. No race position,
@@ -75,7 +76,7 @@ export class NpcDriver {
     const cl=aero.spec.clFront+aero.spec.clRear
     const liveLoad=weight+aero.front+aero.rear
     const liveCapacity=c.grip*liveLoad/mass
-    let v2=3600
+    let v2=6400
     for (let k=horizon;k>=0;k--) {
       const j=(i+k)%n, road=material[j]!
       const speed2=Math.min(v2,vNow+2*ds*k*6)
@@ -87,11 +88,11 @@ export class NpcDriver {
       const drag=pressure*aero.spec.cd
       // The speed envelope is scaled by risk below. Keep enough friction
       // for simultaneous braking and steering even at the highest setting.
-      const margin=Math.min(1,(mu<.88 ? .805 : .91)/this.risk)
-      const reserve=(mu<.52 ? .86 : 1)*margin*margin
-      const brake=(mu*force*.8*this.risk*reserve*margin+drag)/mass+gravity*grade[j]!
+      const margin=Math.min(1,(mu<.78 ? .801 : mu<1 ? .874 : .962)/this.risk)
+      const reserve=(mu<.52 ? .81 : 1)*margin*margin
+      const brake=(mu*force*.87*this.risk*reserve+drag)/mass+gravity*grade[j]!
       const limit=lateral*reserve/Math.max(.00025,Math.abs(bend[j]!))
-      v2=Math.min(limit,v2+2*ds*Math.max(.35,brake),3600)
+      v2=Math.min(limit,v2+2*ds*Math.max(.35,brake),6400)
     }
     return Math.sqrt(v2)*this.risk
   }
@@ -169,7 +170,7 @@ export class NpcDriver {
         leader=b
       }
     }
-    this.trafficLimit=60
+    this.trafficLimit=81
     this.blocked=false
     if (leader) {
       const front=this.forward(leader), closing=Math.max(0,speed-front)
@@ -213,11 +214,11 @@ export class NpcDriver {
     const s=Math.sin(c.yaw), co=Math.cos(c.yaw)
     const progress=c.center.progress*n
     const i=Math.floor(progress)%n
-    const look=6.8+c.speed*.64
+    const look=6.8+c.speed*.604
     const aim=progress+look/ds
     const j=Math.floor(aim)%n, f=aim-Math.floor(aim)
     const a=rows[j]!, b=rows[j+1]!
-    const offset=Math.round((23+c.speed*.75)/ds)
+    const offset=Math.round((23+c.speed*.68)/ds)
     const curve=bend[j]!*2-bend[(j+n-offset)%n]!-bend[(j+offset)%n]!
     const loose=c.center.surface==='mud' || c.center.surface==='ice' || c.center.surface==='snow'
     let lane=this.bias+(loose ? 1.55 : 2.65)*Math.tanh(curve*74)
@@ -235,7 +236,7 @@ export class NpcDriver {
     let pace=this.pace
     this.mistake-=dt
     if (Math.random()<this.errors*dt) this.mistake=.82
-    if (this.mistake>0) { lane+=1.1; pace*=.9 }
+    if (this.mistake>0) { lane+=1.1; pace*=.96 }
     lane=this.traffic(dt,cars,lane)
     pace=Math.min(pace,this.trafficLimit)
     const shift=dt*(loose ? 1.86 : 3.22)
@@ -247,7 +248,7 @@ export class NpcDriver {
     const side=dx*co-dz*s, ahead=dx*s+dz*co
     const error=Math.atan2(side,ahead)
     const correction=Math.max(-Math.PI/2,Math.min(Math.PI/2,error))
-    const lock=.56/(1+.0085*c.speed*c.speed)
+    const lock=steeringLock(c.speed)
     // Feed forward the lateral tire slip required by the next section of
     // road. A pure heading controller otherwise runs wide on ice at speed.
     const turn=(bend[i]!+bend[j]!)*.5
