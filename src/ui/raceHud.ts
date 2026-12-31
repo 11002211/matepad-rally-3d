@@ -29,13 +29,13 @@ export function raceHud(feedback:RaceFeedback,camera:PerspectiveCamera,again:()=
     host.append(node)
     const x=typed ? CSS.px(0) : null, y=typed ? CSS.px(0) : null
     const transform=x && y ? new CSSTransformValue([new CSSTranslate(x,y,CSS.px(0))]) : null
-    return {node,entry,x,y,transform}
+    return {node,entry,x,y,transform,px:0,py:0,active:false}
   })
   // Called just after the camera matrix has been rendered. Typed OM reuses
   // the translation objects. Older WebViews use the HUD timer instead.
   function project() {
     const s=Math.sin(car.yaw), c=Math.cos(car.yaw)
-    const enabled=car.settings.gameplay.rivalMarkers && !host.hidden && !host.classList.contains('paused')
+    const enabled=race.time>.86 && car.settings.gameplay.rivalMarkers && !host.hidden && !host.classList.contains('paused')
     for (let i=0;i<pips.length;i++) {
       const pip=pips[i]!, other=pip.entry.car
       const dx=other.x-car.x, dy=other.y-car.y, dz=other.z-car.z
@@ -46,9 +46,22 @@ export function raceHud(feedback:RaceFeedback,camera:PerspectiveCamera,again:()=
         point.applyMatrix4(camera.projectionMatrix)
         visible=visible && point.z<1 && point.z>=-1 && Math.abs(point.x)<.98 && Math.abs(point.y)<.97
       }
-      if (pip.node.hidden===visible) pip.node.hidden=!visible
-      if (!visible) continue
-      const x=Math.round((point.x+1)*innerWidth*.5), y=Math.round((1-point.y)*innerHeight*.5)
+      const x=Math.round((point.x+1)*innerWidth*.5)
+      let y=Math.round((1-point.y)*innerHeight*.5)
+      // Cars can project onto exactly the same roofline in the grid column.
+      // Stack only conflicting markers, leaving the banner area clear.
+      for (let j=0;visible && j<i;j++) {
+        const prior=pips[j]!
+        if (prior.active && Math.abs(prior.px-x)<24 && Math.abs(prior.py-y)<27) {
+          y=prior.py-27
+          j=-1
+        }
+      }
+      pip.px=x
+      pip.py=y
+      pip.active=visible && y>=32
+      if (pip.node.hidden===pip.active) pip.node.hidden=!pip.active
+      if (!pip.active) continue
       if (pip.transform) {
         pip.x!.value=x
         pip.y!.value=y

@@ -71,8 +71,12 @@ export function specialStage(source:Group,raid:boolean) {
     }
     return y
   }
-  const stations=[-2.18,-2.05,cabStart,cabEnd,1.91,2.18]
+  const stations=[-2.18,-2.05,cabStart,-.56,-.23,.18,cabEnd,1.91,2.18]
   for (const hub of hubs) {
+    // Separate the arch spring points from the rocker. This keeps the
+    // lower door skin continuous even on tires with dissimilar radii.
+    const cut=hub.userData.radius+.126
+    stations.push(hub.position.z-cut,hub.position.z+cut)
     for (let i=0;i<=24;i++) {
       const z=hub.position.z+Math.cos(i*Math.PI/24)*(hub.userData.radius+.106)
       stations.push(z)
@@ -88,17 +92,22 @@ export function specialStage(source:Group,raid:boolean) {
     const low=arch(z)
     const shoulder=Math.max(y-.063,low+.035)
     const point=(x:number,h:number):Point=>[side*x,h,z]
+    const crease=Math.max(low,shoulder-.075)
+    const rise=Math.max(0,Math.min(1,(.52-z)/1.21))
+    const seam=(t:number)=>point(out+.021*t,low+t*(crease-low))
     return [point(0,y),point(.13,y),point(.17,y),point(flank-taper*.29,y),
-      point(out,shoulder),point(out+.021,Math.max(low,shoulder-.075)),
+      point(out,shoulder),point(out+.021,crease),
+      seam(.32+.46*rise),seam(.28+.46*rise),seam(.14+.36*rise),
       point(out,low),point(out-.095,low-.014)]
   }
   for (const side of [-1,1]) {
     for (let i=1;i<stations.length;i++) {
       const a=section(stations[i-1]!,side), b=section(stations[i]!,side)
       if (stations[i]!-stations[i-1]!<.00001) continue
-      const palette=[black,stripe,base,base,raid ? stripe : base,base,black]
-      for (let j=0;j<7;j++) {
-        const mat=j===6 ? carbon : paint
+      const palette=[black,stripe,base,base,raid ? stripe : base,base,
+        raid ? black : 0xf3f3db,stripe,raid ? 0x384250 : 0x063449,black]
+      for (let j=0;j<palette.length;j++) {
+        const mat=j===9 ? carbon : paint
         mat.face(a[j]!,b[j]!,b[j+1]!,a[j+1]!,palette[j]!)
       }
     }
@@ -113,7 +122,8 @@ export function specialStage(source:Group,raid:boolean) {
     paint.face(b,c,[0,roof+.036,front],[0,roof+.036,rear],raid ? black : base)
     // Slim A-pillars track the windscreen rake.
     paint.face(c,d,panel(flank-.065,belt,cabEnd),panel(half-.058,roof,front),base)
-    carbon.box(side*(width-.014),sill+.027,-.04,.12,.108,1.58,black)
+    carbon.box(side*(width-.014),sill+.027,raid ? .09 : -.12,.12,.108,raid ? 1.52 : 1.78,black)
+    paint.box(side*(width+.04),sill+.073,raid ? .09 : -.12,.028,.019,1.48,stripe)
     paint.box(side*(width+.056),belt+.105,front+.12,.19,.088,.13,stripe)
     carbon.box(side*(width-.066),belt+.065,front+.12,.15,.061,.061,grey)
     carbon.box(side*(width+.022),belt-.103,-.25,.033,.035,.18,black)
@@ -135,6 +145,15 @@ export function specialStage(source:Group,raid:boolean) {
     }
     for (let j=-5;j<=5;j++) carbon.box(j*.078,top-.139,end*2.201,.016,.137,.018,grey)
     if (end<0) {
+      carbon.box(0,sill+.188,-2.19,1.42,.144,.033,black)
+      for (let j=-1;j<=1;j++) {
+        carbon.box(0,sill+.188+j*.039,-2.211,1.33,.014,.024,grey)
+        paint.box(j*.066,sill+.188,-2.233,.04,.104,.015,stripe)
+      }
+      for (const sign of [-1,1]) {
+        carbon.box(sign*.79,sill+.183,-2.18,.094,.146,.066,black)
+        lights.box(sign*.79,sill+.19,-2.216,.05,.073,.016,red)
+      }
       lights.box(0,top-.058,-2.201,1.13,.018,.019,red)
       for (let j=-3;j<=3;j++) carbon.box(j*.16,sill,-2.055,.026,.12,.31,grey)
     }

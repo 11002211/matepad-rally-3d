@@ -1,3 +1,4 @@
+import { pcFestival } from './pcFestival'
 import {
   Color, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D,
   type BufferGeometry,
@@ -98,6 +99,7 @@ function ribbon(track:Track) {
 interface Cluster { shape:BufferGeometry; instances:number[] }
 
 export function pcScenery(track:Track) {
+  pcFestival(track.group)
   const {route,group}=track
   const reserve=sites(track), ground=ribbon(track)
   const tower=landmark(route.id), lodge=house(route.id,false), annex=house(route.id,true)

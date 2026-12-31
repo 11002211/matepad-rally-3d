@@ -10,7 +10,7 @@ const snow=0xe4eff5, honey=0xffbe62, glass=0x355269, silver=0xc3c6bd
 
 // Bake the components into one indexed, vertex-coloured prototype. No
 // per-building node hierarchy, separate window materials or texture atlases.
-class Kit {
+export class Kit {
   private readonly position: number[]=[]
   private readonly normal: number[]=[]
   private readonly rgb: number[]=[]
