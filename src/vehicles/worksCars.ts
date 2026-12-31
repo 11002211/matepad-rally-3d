@@ -110,7 +110,8 @@ export function worksCar(source:Group,id:keyof typeof cars) {
       trim.box(side*(.48+j*.113),lip+.12,-2.175,.099,.065,.126,silver)
       trim.box(side*(.48+j*.113),lip+.12,-2.239,.081,.048,.008,obsidian)
     }
-    if (!sprint) trim.box(side*.47,belt+.108,-1.987,.055,.245,.105,rubber,-.17)
+    if (race) trim.box(side*.47,belt+.108,-1.987,.055,.245,.105,rubber,-.17)
+    if (id==='nord') trim.box(side*.51,roof-.045,-1.74,.101,.138,.209,obsidian)
     if (id==='nord') trim.box(side*.59,roof+.046,-.74,.046,.065,1.53,silver)
     for(let i=0;i<5;i++) {
       const z=1.24+i*.084
@@ -128,7 +129,24 @@ export function worksCar(source:Group,id:keyof typeof cars) {
       leds.box(side*.599,h-.081-i*.043,sign*2.18,.325,.023,.016,sign===1 ? 0xe8ffff : 0xf92a0b)
   }
   trim.box(0,lip+.04,0,1.37,.09,4.28,obsidian)
-  const y=sprint ? roof+.029 : belt+.237, z=sprint ? -1.775 : -2.016
+  // Rear rubbing strip, recessed valance, diffuser blades and hazard
+  // reflectors. Keep the optical faces distinct from the folded panels.
+  const waist=.58*belt
+  trim.box(0,waist,-2.171,1.61,.055,.033,0x2e343d)
+  coat.box(0,waist+.048,-2.184,1.56,.031,.043,base)
+  trim.box(0,waist+.014,-2.201,.479,.154,.036,obsidian)
+  trim.box(0,waist+.014,-2.224,.432,.116,.012,0x879292)
+  for(let k=-1;k<=1;k++) trim.box(k*.092,waist+.014,-2.232,.064,.078,.013,obsidian)
+  for(let j=-2;j<=2;j++) trim.box(j*.125,lip+.019,-2.173,.018,.112,.218,0x34383b)
+  for(const side of [-1,1]) {
+    trim.box(side*.668,lip+.183,-2.17,.206,.155,.036,obsidian)
+    leds.box(side*.666,lip+.221,-2.193,.155,.028,.016,0xf73006)
+    trim.box(side*.535,lip+.295,-2.171,.265,.032,.051,accent)
+    trim.box(side*.434,waist+.16,-2.15,.14,.05,.029,silver)
+    if (sprint) trim.box(side*.519,roof-.012,-1.641,.096,.103,.199,obsidian)
+  }
+  for (let i=-1;i<=1;i++) coat.box(i*.042,belt-.108,-2.184,.023,.066,.021,accent)
+  const y=race ? belt+.237 : roof+.029, z=race ? -2.016 : sprint ? -1.775 : -1.825
   trim.box(0,y,z,sprint ? 1.49 : 1.86,.048,.308,obsidian,-.12)
   coat.box(0,y+.027,z-.13,sprint ? 1.48 : 1.86,.036,.049,accent)
   if (sprint) {

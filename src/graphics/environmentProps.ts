@@ -25,6 +25,11 @@ export function foliageMaterial(group: Group, cloth=false) {
     if (!shader.vertexShader.includes(chunk) || !shader.vertexShader.includes(colors) ||
         shader.uniforms.uTime) throw new Error('Unexpected Three.js wind shader layout')
     shader.uniforms.uTime = clock
+    // A thin leaf transmits light. Preserve the blade tint on the back
+    // face even when its normal points away from the low directional key.
+    if (!cloth) shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight=max(outgoingLight,diffuseColor.rgb*vec3(.22,.285,.19));
+      #include <opaque_fragment>`)
     if (!cloth) {
       // Three has already multiplied the neutral vertex AO by instanceColor.
       // Apply the bark/leaf pigment once. Keep branch joints rigid.

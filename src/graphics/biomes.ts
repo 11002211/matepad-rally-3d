@@ -43,9 +43,9 @@ function grassClump() {
   const pos:number[]=[], color:number[]=[], flex:number[]=[]
   for (let i=0;i<21;i++) {
     const a=i*2.4, x=Math.cos(a)*i*.023,z=Math.sin(a)*i*.023
-    const h=.18+.19*Math.sin(i*34)**2
+    const h=.12+.149*Math.sin(i*34)**2
     const dx=.028*Math.cos(i*12),dz=.028*Math.sin(i*12)
-    pos.push(x-dx,-.05,z-dz,x+dx,-.05,z+dz,x*1.25,h,z*1.25)
+    pos.push(x-dx,-.05,z-dz,x+dx,-.05,z+dz,x*1.39,h,z*1.39)
     color.push(.43,.43,.43,.43,.43,.43,1,1,1)
     flex.push(0,0,.31)
   }
@@ -126,7 +126,7 @@ export function biomes(track:Track,pc:boolean,density:number) {
       else pose.scale.set(4.6*w,(snow ? 21 : forest ? 7 : 13)*w,6*w)
       pose.updateMatrix()
       batch.setMatrixAt(written,pose.matrix)
-      if (blade) tint.setHex(forest ? 0x688044 : meadow ? 0xb7ae52 : 0xa59759).multiplyScalar(.61+.59*rand())
+      if (blade) tint.setHex(forest ? 0x688044 : meadow ? 0xbcaf54 : 0xa59759).multiplyScalar(.61+.59*rand())
       else tint.setScalar(.73+.37*rand())
       batch.setColorAt(written++,tint)
     }

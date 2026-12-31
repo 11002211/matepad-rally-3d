@@ -8,7 +8,7 @@ export function horizonRing(id:TrackId,fog:Color,sunDir:Vector3,noise:Texture,pc
   const snow=id==='snowyMountain', rains=id==='rainyMudForest', gold=id==='sunsetAsphaltMeadow'
   const segments=pc ? 1024 : 640, rows=pc ? 19 : 13
   const positions:number[]=[], indices:number[]=[], slopes:number[]=[]
-  const scale=snow ? .41 : gold ? .195 : rains ? .245 : .285
+  const scale=snow ? .303 : gold ? .195 : rains ? .245 : .285
   const seed=gold ? 4 : rains ? 19 : snow ? 33 : 71
   for (let layer=0;layer<2;layer++) {
     const offset=positions.length/3
@@ -16,14 +16,14 @@ export function horizonRing(id:TrackId,fog:Color,sunDir:Vector3,noise:Texture,pc
       const a=Math.PI*2*i/segments
       const phase=seed+layer*3.83
       const x=Math.sin(a), z=Math.cos(a)
-      const crest=.83+.18*Math.sin(5*a+phase)+.17*Math.cos(11*a+phase)
-        +.13*Math.sin(19*a)+.065*Math.cos(37*a-phase)+.037*Math.cos(79*a)+.018*Math.sin(167*a)
+      const crest=.83+.195*Math.sin(4*a+phase)+.143*Math.cos(9*a+phase)
+        +.083*Math.sin(19*a)+.051*Math.cos(37*a-phase)+.037*Math.cos(79*a)+.018*Math.sin(167*a)
       const sunValley=gold ? .44*Math.exp(-16*((x-sunDir.x)**2+(z-sunDir.z)**2)) : 0
       for (let j=0;j<=rows;j++) {
         const q=j/rows, b=a+.038*(1-q)*Math.sin(13*a+phase)
         const ridge=.48*Math.cos(b*24+phase)+.23*Math.sin(b*57+q*3)+
           .14*Math.sin(b*98-q*4)+.109*Math.cos(b*175+q*11)+.065*Math.sin(b*311+q*9)
-        const r=267+layer*106+q*55-29*ridge
+        const r=248+layer*103+q*86-24*ridge
         const h=scale*(crest+.29*layer-sunValley)+.037*ridge
         const y=h*q-(1-q)*.104
         positions.push(x*r,r*y,z*r)
@@ -43,7 +43,7 @@ export function horizonRing(id:TrackId,fog:Color,sunDir:Vector3,noise:Texture,pc
     side:DoubleSide,
     uniforms:{
       fogTint:{value:fog},sunDir:{value:sunDir},grain:{value:noise},
-      snowLine:{value:snow ? .098 : rains ? .49 : gold ? .314 : .29},
+      snowLine:{value:snow ? .162 : rains ? .49 : gold ? .314 : .29},
       forest:{value:rains ? 1 : 0}, sunset:{value:gold ? 1 : 0},
     },
     vertexShader:`
@@ -81,7 +81,7 @@ export function horizonRing(id:TrackId,fog:Color,sunDir:Vector3,noise:Texture,pc
         vec3 albedo=mix(rock,mix(vec3(.185,.31,.53),vec3(1.02,1.,.89),sun),ice);
         albedo*=mix(vec3(1.),vec3(1.48,.92,.59),sun*sunset);
         albedo*=clamp(.85+bed*.36+strata*.3+slope.w*.26,.38,1.42);
-        float mist=mix(.89,.12+.22*slope.z+.21*forest,smoothstep(-.035,.245,elevation));
+        float mist=mix(.89,.12+.22*slope.z+.21*forest,smoothstep(-.035,.28,elevation));
         gl_FragColor=vec4(mix(albedo,fogTint,mist),1.);
       }`,
   })

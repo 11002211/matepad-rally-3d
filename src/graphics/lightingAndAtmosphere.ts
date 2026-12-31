@@ -99,6 +99,7 @@ export function lightingAndAtmosphere(world: Scene, car: CarPhysics, camera: Per
   world.add(sun,sun.target,new HemisphereLight(p.sky,0x6d5f60,p.bounce),contact.mesh)
 
   const water = car.track.puddles
+  water.sky.value=hdrSky
   water.horizon.copy(world.fog.color)
   water.sunTint.copy(sun.color)
   water.sunDir.copy(direction).normalize()

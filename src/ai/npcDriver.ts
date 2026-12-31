@@ -90,7 +90,7 @@ export class NpcDriver {
       const drag=pressure*aero.spec.cd
       // The speed envelope is scaled by risk below. Keep enough friction
       // for simultaneous braking and steering even at the highest setting.
-      const margin=Math.min(1,(mu<.4 ? .801 : mu<.78 ? .855 : mu<1 ? .874 : .962)/this.risk)
+      const margin=Math.min(1,(mu<.4 ? .801 : mu<.78 ? .826 : mu<1 ? .874 : .962)/this.risk)
       const reserve=(mu<.52 ? .81 : 1)*margin*margin
       const brake=(mu*force*.87*this.risk*reserve+drag)/mass+gravity*grade[j]!
       const limit=lateral*reserve/Math.max(.00025,Math.abs(bend[j]!))
@@ -216,7 +216,7 @@ export class NpcDriver {
     const s=Math.sin(c.yaw), co=Math.cos(c.yaw)
     const progress=c.center.progress*n
     const i=Math.floor(progress)%n
-    const look=6.8+c.speed*.604
+    const look=6.8+c.speed*.621
     const aim=progress+look/ds
     const j=Math.floor(aim)%n, f=aim-Math.floor(aim)
     const a=rows[j]!, b=rows[j+1]!
@@ -226,7 +226,10 @@ export class NpcDriver {
     let lane=this.bias+(loose ? 1.55 : 2.65)*Math.tanh(curve*74)
     let dry=0
     for (let k=0;k<8;k++) dry+=this.line.drySide[(j+k)%n]!
-    lane+=Math.max(-2.8,Math.min(2.8,dry*.19))
+    // Avoid stacking a full avoidance swerve on top of a committed apex.
+    const room=Math.max(0,1-Math.abs(bend[j]!)*98)
+    lane+=room*Math.max(-2.48,Math.min(2.48,dry*.145))
+    lane=Math.max(-2.96,Math.min(2.96,lane))
     // A measured rollout avoids immediately crossing the other grid column
     // on low-grip uphill starts. Release with distance, not a race timer.
     if (this.rollout<32) {

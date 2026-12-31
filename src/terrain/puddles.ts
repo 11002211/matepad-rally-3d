@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3, Color } from 'three'
+import { BufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3, Color, type Texture } from 'three'
 import { Sample, type Route } from './route'
 
 interface Pool {
@@ -13,6 +13,7 @@ export class Puddles {
   readonly horizon = new Color()
   readonly sunTint = new Color()
   readonly sunDir = new Vector3(0,1,0)
+  readonly sky={value:null as Texture|null}
   readonly mesh: Mesh
   constructor(route: Route) {
     const rows = route.rows
@@ -67,6 +68,7 @@ export class Puddles {
         sunDir: { value: this.sunDir },
         sunTint: { value: this.sunTint },
         horizon: { value: this.horizon },
+        skyPhoto:this.sky,
         rain: { value: wet ? 1 : 0 },
       },
       vertexShader: `
@@ -88,6 +90,7 @@ export class Puddles {
         varying highp vec3 eye;
         uniform highp float seconds;
         uniform float rain;
+        uniform highp sampler2D skyPhoto;
         uniform vec3 sunDir;
         uniform vec3 sunTint;
         uniform vec3 horizon;
@@ -118,10 +121,13 @@ export class Puddles {
           float fresnel = 0.02 + 0.98 * pow(max(grazing, 0.0001), 5.0);
           float shine = pow(clamp(dot(reflected, sunDir), 0.0001, 1.0), 96.0);
           vec3 sky = mix(horizon*1.6,vec3(.19,.41,.67),smoothstep(.0,.48,reflected.y));
+          vec2 uv=vec2(atan(reflected.z,reflected.x)*.15915494+.5,asin(clamp(reflected.y,.0,1.))*.31830989+.5);
+          vec3 hdr=texture2D(skyPhoto,uv).rgb;
+          sky=mix(sky,1.63*hdr/(1.+hdr),.62);
           float trees=sin(reflected.x*43.)*sin(reflected.z*28.)*.07+.113;
           sky*=mix(.28,1.,smoothstep(trees-.04,trees+.04,reflected.y));
           vec3 ground = mix(vec3(0.056, 0.069, 0.075), vec3(0.041, 0.038, 0.032), rain);
-          vec3 color = mix(ground, sky, fresnel) + sunTint * shine * mix(2.4, 0.42, rain);
+          vec3 color = mix(ground, sky, .18+.82*fresnel) + sunTint * shine * mix(2.4, 0.42, rain);
           float edge = patchData.z + .084*sin(p.x*6.+p.y*4.)+.044*cos(p.y*7.);
           float feather = smoothstep(.13,.24,edge);
           float distanceFade = 1.0 - smoothstep(55.0, 145.0, length(eye));

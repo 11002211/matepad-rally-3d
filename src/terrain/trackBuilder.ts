@@ -4,7 +4,7 @@ import { trackLandmarks } from '../graphics/trackLandmarks'
 import { environmentProps } from '../graphics/environmentProps'
 import {
   BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh,
-  Mesh, MeshStandardMaterial, Object3D, Vector3,
+  DoubleSide, Mesh, MeshStandardMaterial, Object3D, Vector3,
 } from 'three'
 import type { TrackId } from '../config/modes'
 import { barrierOffset, belt, crossHeight, Route, Sample } from './route'
@@ -68,11 +68,32 @@ function buildRibbon(route: Route, maps: TerrainMaps, pools: Puddles, ruts:Ruts)
   return group
 }
 
+// Rolled W-beam with two folds and flanged lips. The outermost edge
+// remains exactly on the signed collision envelope.
+function guardrail() {
+  const geometry=new BufferGeometry()
+  const pos:number[]=[], uv:number[]=[], indices:number[]=[]
+  const folds=[.05,-.48,-.48,.35,.35,-.48,-.48,.05]
+  for(let j=0;j<folds.length;j++) {
+    const x=folds[j]!, y=j/7-.5
+    pos.push(x,y,-.5,x,y,.5)
+    uv.push(0,y+.5,1,y+.5)
+    const k=j*2
+    if (j) indices.push(k-2,k-1,k,k,k-1,k+1)
+  }
+  geometry.setAttribute('position',new Float32BufferAttribute(pos,3))
+  geometry.setAttribute('uv',new Float32BufferAttribute(uv,2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
 function addFurniture(route: Route, group: Group) {
   const dummy = new Object3D(), color = new Color()
   const material = new MeshStandardMaterial({ roughness: .66 })
   const unit = new BoxGeometry()
-  const rails = new InstancedMesh(unit,material,route.count*2)
+  const steel=new MeshStandardMaterial({metalness:.54,roughness:.42,side:DoubleSide})
+  const rails = new InstancedMesh(guardrail(),steel,route.count*2)
   const posts = new InstancedMesh(unit,material,route.count*2)
   rails.name = 'Rails'
   posts.name = 'Supports'
@@ -94,7 +115,7 @@ function addFurniture(route: Route, group: Group) {
       dummy.position.set(x+dx/2,y+.55+dy/2,z+dz/2)
       dummy.rotation.x = -Math.atan2(dy,Math.hypot(dx,dz))
       dummy.scale.set(railHalfWidth*2,.41,Math.hypot(dx,dy,dz)+.035)
-      place(rails,k,0x929ca1)
+      place(rails,k,0x98a8b1)
     }
   }
   rails.castShadow=posts.castShadow=rails.receiveShadow=posts.receiveShadow=true
