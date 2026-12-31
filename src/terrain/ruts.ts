@@ -19,6 +19,18 @@ export class Ruts {
     this.map.needsUpdate=true
   }
 
+  // Sample the same texel centres as the shader, including the lap seam.
+  // Store pressure separately from nominal road height. Suspension filters
+  // the resulting floor offset so rut edges cannot cause impulse spikes.
+  pressure(t:number,d:number) {
+    if (Math.abs(d)>7.5) return 0
+    const x=d*8+64,y=t*rows,i=Math.floor(x),j=Math.floor(y)
+    const a=4*((j%rows)*width+i), b=4*(((j+1)%rows)*width+i)
+    const low=this.data[a]!*(1-x+i)+this.data[a+4]!*(x-i)
+    const high=this.data[b]!*(1-x+i)+this.data[b+4]!*(x-i)
+    return (low+(high-low)*(y-j))/255
+  }
+
   stamp(w:Wheel) {
     const q=w.q, snow=q.surface==='snow'
     if ((!snow && q.surface!=='mud') || !w.load || Math.abs(q.distance)>7.3) return

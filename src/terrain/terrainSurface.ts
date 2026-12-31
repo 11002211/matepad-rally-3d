@@ -225,7 +225,7 @@ export function terrainSurface(route: Route, maps: TerrainMaps, ruts:Ruts) {
           albedo*=mix(vec3(.48,.61,.78),vec3(1.02,1.03,1.06),drift);
           relief.rg+=vec2(.11*(drift-.5),.053*(grain-.5));
         }
-        vec2 cell=vec2(.5+ribbon.w/16.,road.x/${route.length.toFixed(5)});
+        vec2 cell=vec2(.5+ribbon.w/16.,road.x/${route.length.toFixed(5)})+vec2(.5/128.,.5/4096.);
         vec3 rut=texture2D(rutMap,cell).rgb;
         float leftDepth=texture2D(rutMap,cell-vec2(1./128.,0.)).r;
         float rightDepth=texture2D(rutMap,cell+vec2(1./128.,0.)).r;

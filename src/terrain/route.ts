@@ -59,6 +59,7 @@ export class Sample {
   bz = 0
   surface: SurfaceId = 'asphalt'
   water = 0
+  packed = 0
 }
 
 const cell = 32
@@ -177,5 +178,6 @@ export class Route {
     out.surface = Math.abs(d) < roadEdge ? l.bands[Math.round(this.band(t)) % l.bands.length]![1]
       : Math.abs(d) < 7.8 ? l.verge : Math.abs(d) < 9.6 ? l.outer : 'rock'
     out.water = 0
+    out.packed = 0
   }
 }

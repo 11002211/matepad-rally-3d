@@ -161,5 +161,6 @@ export class Track {
     this.route.sample(x,z,out)
     out.water = this.puddles.samplePuddle(x,z)
     if (out.water > 0) out.surface = 'puddle'
+    else if (out.surface==='snow'||out.surface==='mud') out.packed=this.ruts.pressure(out.progress,out.distance)
   }
 }

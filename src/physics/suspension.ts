@@ -11,6 +11,7 @@ export class Contact {
   distance=0; progress=0; barrier=0; bx=0; bz=0
   surface:SurfaceId='asphalt'
   water=0
+  packed=0
 }
 
 export class Wheel {
@@ -24,8 +25,11 @@ export class Wheel {
 
   compress(dt:number, speed:number, height:number, velocity:number) {
     const mat=surfaces[this.q.surface]
-    const rut=mat.sinkageDepth*Math.min(1,this.load/this.preload)*
+    const loose=mat.sinkageDepth*Math.min(1,this.load/this.preload)*
       Math.min(1,.55+Math.abs(this.tire.slipRatio)*.9+.16/(1+speed))
+    // Existing grooves have a lower, firmer floor. Account for the
+    // displaced material once, then press into the remaining loose layer.
+    const rut=loose*(1-.42*this.q.packed)+mat.sinkageDepth*.36*this.q.packed
     const change=(rut-this.sink)*(1-Math.exp(-dt*13))
     this.sink+=change
     this.compression=(this.q.y-this.sink-height)*this.q.ny

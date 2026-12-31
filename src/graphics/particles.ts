@@ -121,7 +121,7 @@ export function particles(car: CarPhysics, fleet: CarPhysics[]) {
         const side=j%2===0 ? 1 : -1
         const color=splash ? 0xc2e4fa : mud ? 0x62442b : snow ? 0xf4fbff : 0xc6ae88
         const bursts=splash ? (entry ? 21 : f ? 2 : 5) : (snow||mud) && !f ? 3 : 1
-        const force=Math.min(1,c.speed/23)
+        const force=Math.min(1,c.speed/23)*(1-.48*w.q.packed)
         for (let k=0;k<bursts;k++) {
           const size=splash ? (k%4 ? .075+random()*.13 : .46) : mud ? .08+random()*.1 : snow ? .18+random()*.62 : .63
           const out=side*(.5+force*(splash ? 6 : 2.8)*random())

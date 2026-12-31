@@ -153,7 +153,7 @@ export class Dynamics<W extends Wheel = Wheel> {
         (this.speed<2 ? maxBrake : Math.min(maxBrake,peak*w.radius*.96)) : 0
       const brake=service+(i>=2 && input.handbrake ? 2500 : 0)
       tire.step(dt,u,v,w.radius,w.load,mat,q.water,this.drivetrain.torque[i]!,brake,.86+.002*this.spec[1]!)
-      const along=tire.fx-(w.load>0 ? resistance(mat,w.load,w.sink,q.water,u,this.spec[2]!) : 0)
+      const along=tire.fx-(w.load>0 ? resistance(mat,w.load,w.sink*(1-.36*q.packed),q.water,u,this.spec[2]!) : 0)
       const left=along*tx+tire.fy*lx+w.load*nx
       const front=along*tz+tire.fy*lz+w.load*nz
       const vertical=along*ty+tire.fy*ly+w.load*q.ny
